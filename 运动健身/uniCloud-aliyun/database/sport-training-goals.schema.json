@@ -1,0 +1,30 @@
+// 用户每周训练目标，每个用户一条
+{
+	"bsonType": "object",
+	"required": ["user_id", "weekly_target", "updated_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"weekly_target": {
+			"bsonType": "int",
+			"title": "每周训练次数",
+			"minimum": 1,
+			"maximum": 14
+		},
+		"updated_at": {
+			"bsonType": "timestamp",
+			"title": "更新时间"
+		}
+	}
+}

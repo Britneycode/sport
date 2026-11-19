@@ -1,0 +1,42 @@
+// 文档教程: https://uniapp.dcloud.net.cn/uniCloud/schema
+{
+	"bsonType": "object",
+	"required": ["name"],
+	"permission": {
+		"read": true,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"name": {
+			"bsonType": "string",
+			"title": "分类名称",
+			"description": "课程分类名称，如：燃脂、塑形、增肌、瑜伽、拉伸",
+			"minLength": 1,
+			"maxLength": 20
+		},
+		"sort": {
+			"bsonType": "int",
+			"title": "排序权重",
+			"description": "数字越小越靠前",
+			"minimum": 0
+		},
+		"description": {
+			"bsonType": "string",
+			"title": "分类说明",
+			"description": "选填，补充说明该分类的定位",
+			"maxLength": 100
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "创建时间",
+			"forceDefaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

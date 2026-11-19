@@ -1,0 +1,552 @@
+<template>
+  <view class="page">
+    <!-- 自定义导航栏 -->
+    <view class="nav-bar">
+      <view class="nav-status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
+      <view class="nav-content">
+        <view class="nav-left">
+          <view class="eyebrow">{{ todayLabel }}</view>
+          <view class="display-title">{{ greeting }}</view>
+          <view class="subtitle">今天也要保持热爱，动起来吧</view>
+        </view>
+        <view class="icon-action notification" @click="onNotification">
+          <image class="icon" src="/static/icons/bell-ink.png" />
+          <view v-if="stats.unreadCount" class="dot"></view>
+        </view>
+      </view>
+    </view>
+
+    <scroll-view scroll-y class="page-scroll">
+      <!-- Hero 今日训练卡片 -->
+      <view class="hero-card" @click="openDetail(featuredCourse)">
+        <image class="hero-bg" :src="heroImage" mode="aspectFill" @error="heroImage = PLACEHOLDER_COVER" />
+        <view class="hero-overlay"></view>
+        <view class="hero-content">
+          <view class="hero-kicker">精选课程</view>
+          <view class="hero-title">{{ featuredCourse?.title || '课程加载中' }}</view>
+          <view class="hero-meta">
+            <view class="meta-item"><image class="icon" src="/static/icons/clock-white.png" /> {{ featuredCourse?.duration || 0 }} 分钟</view>
+            <view class="meta-sep"></view>
+            <view class="meta-item"><image class="icon" src="/static/icons/fire-white.png" /> 约 {{ featuredCourse?.calories || 0 }} 千卡</view>
+          </view>
+          <view class="btn-primary btn-orange hero-btn">
+            <image class="icon" src="/static/icons/play-white.png" /> 开始训练
+          </view>
+        </view>
+      </view>
+
+      <!-- 指标数据 -->
+      <view class="metrics-grid">
+        <view class="metric-card">
+          <view class="metric-icon blue"><image class="icon" src="/static/icons/clock-blue.png" /></view>
+          <view class="metric-body">
+            <view class="metric-value">{{ stats.todayMinutes }}<text>分钟</text></view>
+            <view class="meta">今日训练</view>
+          </view>
+          <view v-if="stats.todayTrend !== '—'" class="trend">{{ stats.todayTrend }}</view>
+        </view>
+        <view class="metric-card">
+          <view class="metric-icon orange"><image class="icon" src="/static/icons/fire-orange.png" /></view>
+          <view class="metric-body">
+            <view class="metric-value">{{ stats.todayCalories }}<text>千卡</text></view>
+            <view class="meta">今日消耗</view>
+          </view>
+          <view v-if="stats.calorieTrend !== '—'" class="trend">{{ stats.calorieTrend }}</view>
+        </view>
+        <view class="metric-card wide-metric">
+          <view class="metric-icon light"><image class="icon" src="/static/icons/bolt-green.png" /></view>
+          <view class="metric-body">
+            <view class="metric-value">{{ stats.continuousDays }}<text>天</text></view>
+            <view class="meta">连续打卡</view>
+          </view>
+          <view class="streak-dots">
+            <view v-for="n in 7" :key="n" class="streak-dot" :class="{ active: n <= stats.streakDots }"></view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 为你推荐 -->
+      <view class="section">
+        <view class="section-title">
+          <view class="title-lg">为你推荐</view>
+          <view class="text-action" @click="openCourses">查看全部 <image class="icon" src="/static/icons/chevron-blue.png" /></view>
+        </view>
+        <view class="course-grid">
+          <view v-for="item in recommendCourses" :key="item.id" class="card course-card" @click="openDetail(item)">
+            <view class="course-image">
+              <image :src="item.image" mode="aspectFill" lazy-load @error="item.image = PLACEHOLDER_COVER" />
+              <view v-if="item.level" class="image-tag">{{ item.level }}</view>
+              <view class="play-orb"><image class="icon" src="/static/icons/play-white.png" /></view>
+            </view>
+            <view class="course-copy">
+              <view class="title-md">{{ item.title }}</view>
+              <view class="meta">{{ item.meta }}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <!-- 本周活跃 -->
+      <view class="section">
+        <view class="section-title">
+          <view class="title-lg">本周活跃</view>
+          <view class="text-action" @click="openRecords">详情 <image class="icon" src="/static/icons/chevron-blue.png" /></view>
+        </view>
+        <view class="chart-card card">
+          <view class="chart-head">
+            <view>
+              <view class="chart-value">{{ stats.weekMinutes }}<text>分钟</text></view>
+              <view class="meta">累计训练时长</view>
+            </view>
+            <view class="trend">{{ stats.weekTrendText }}</view>
+          </view>
+          <view class="mini-chart">
+            <view v-for="(v, i) in stats.weekBars" :key="i" class="bar-wrap">
+              <view class="chart-bar" :style="{ height: v + '%' }" :class="{ highlight: i === stats.weekHighlight }"></view>
+              <view class="chart-label">{{ stats.weekLabels[i] }}</view>
+            </view>
+          </view>
+        </view>
+      </view>
+
+      <view class="bottom-placeholder"></view>
+    </scroll-view>
+  </view>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { store } from '@/uni_modules/uni-id-pages/common/store.js'
+
+const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
+const userApi = uniCloud.importObject('sport-user', { customUI: true })
+
+const statusBarHeight = ref(20)
+const recommendCourses = ref([])
+const stats = ref({
+  todayMinutes: 0,
+  todayCalories: 0,
+  todayTrend: '—',
+  calorieTrend: '—',
+  continuousDays: 0,
+  streakDots: 0,
+  weekMinutes: 0,
+  weekTrendText: '暂无上周数据',
+  weekLabels: ['一', '二', '三', '四', '五', '六', '日'],
+  weekBars: [8, 8, 8, 8, 8, 8, 8],
+  weekHighlight: -1,
+  unreadCount: 0
+})
+
+const loadRecommend = async () => {
+  try {
+    const { list } = await uniCloud.importObject('sport-course').getList()
+    recommendCourses.value = (list || []).slice(0, 2).map(item => ({
+      id: item._id,
+      title: item.title || '未命名课程',
+      level: item.category || '',
+      category: item.category || '',
+      duration: Number(item.duration) || 0,
+      calories: Number(item.calories) || 0,
+      meta: `${item.duration || 0} 分钟 · ${item.calories || 0} 千卡`,
+      image: item.cover_images?.[0]?.url || PLACEHOLDER_COVER
+    }))
+    heroImage.value = recommendCourses.value[0]?.image || PLACEHOLDER_COVER
+  } catch (e) {
+    console.error('[sport-course] getList failed', e)
+  }
+}
+
+const loadStats = async () => {
+  if (!store.userInfo?._id) return
+  try {
+    const data = await userApi.getHome()
+    stats.value = { ...stats.value, ...data }
+  } catch (e) {
+    console.error('[sport-user] getHome failed', e)
+    uni.showToast({ title: e.errMsg || '首页数据加载失败', icon: 'none' })
+  }
+}
+
+onMounted(() => {
+  uni.getWindowInfo({
+    success: (res) => {
+      statusBarHeight.value = res.statusBarHeight || 20
+    }
+  })
+  loadRecommend()
+})
+
+onShow(loadStats)
+
+const now = new Date()
+const weekMap = ['日', '一', '二', '三', '四', '五', '六']
+const todayLabel = `${now.getMonth() + 1}月${now.getDate()}日 · 星期${weekMap[now.getDay()]}`
+const greeting = computed(() => {
+  const hour = new Date().getHours()
+  const period = hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
+  return `${period}，${store.userInfo.nickname || '健身达人'}`
+})
+
+const featuredCourse = computed(() => recommendCourses.value[0] || null)
+const heroImage = ref(PLACEHOLDER_COVER)
+
+const openDetail = (course) => {
+  if (!course?.id) return
+  uni.navigateTo({ url: `/pages/course-detail/course-detail?id=${encodeURIComponent(course.id)}` })
+}
+const openCourses = () => {
+  uni.switchTab({ url: '/pages/courses/courses' })
+}
+const openRecords = () => {
+  uni.switchTab({ url: '/pages/records/records' })
+}
+const onNotification = async () => {
+  try {
+    const { message } = await userApi.readLatestMessage()
+    if (!message) {
+      uni.showModal({ title: '消息通知', content: '暂无未读消息。完成训练或达成周目标后会自动生成通知。', showCancel: false })
+      return
+    }
+    uni.showModal({ title: message.title, content: message.content, showCancel: false })
+    await loadStats()
+  } catch (e) {
+    console.error('[sport-user] readLatestMessage failed', e)
+    uni.showToast({ title: e.errMsg || '消息加载失败', icon: 'none' })
+  }
+}
+</script>
+
+<style>
+/* === 页面整体 === */
+.page {
+  min-height: 100vh;
+  background: var(--canvas);
+  display: flex;
+  flex-direction: column;
+}
+.page-scroll {
+  flex: 1;
+  padding: 0 32rpx 0;
+}
+.bottom-placeholder {
+  height: 200rpx;
+}
+
+/* === 导航栏 === */
+.nav-bar {
+  background: var(--canvas);
+  padding: 0 32rpx 24rpx;
+}
+.nav-status-bar {
+  width: 100%;
+}
+.nav-content {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding-top: 16rpx;
+}
+.eyebrow {
+  color: var(--blue);
+  font-size: 26rpx;
+  font-weight: 700;
+  margin-bottom: 8rpx;
+}
+.display-title {
+  font-size: 48rpx;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.subtitle {
+  color: var(--muted);
+  font-size: 26rpx;
+  margin-top: 12rpx;
+}
+.icon-action {
+  width: 88rpx;
+  height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  color: var(--ink);
+  background: var(--surface);
+  border: 2rpx solid var(--line);
+  position: relative;
+  flex-shrink: 0;
+}
+.notification .dot {
+  position: absolute;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: var(--orange);
+  top: 22rpx;
+  right: 22rpx;
+  box-shadow: 0 0 0 4rpx white;
+}
+
+/* === Hero 卡片 === */
+.hero-card {
+  height: 780rpx;
+  position: relative;
+  overflow: hidden;
+  border-radius: 24rpx;
+  color: white;
+  margin-top: 24rpx;
+  box-shadow: 0 16rpx 64rpx rgba(28, 53, 105, 0.12);
+}
+.hero-bg {
+  width: 100%;
+  height: 100%;
+}
+.hero-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(8, 23, 58, 0.12), rgba(8, 23, 58, 0.9));
+}
+.hero-content {
+  position: absolute;
+  left: 40rpx;
+  right: 40rpx;
+  bottom: 60rpx;
+}
+.hero-kicker {
+  display: inline-flex;
+  padding: 12rpx 20rpx;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 24rpx;
+  font-weight: 600;
+}
+.hero-title {
+  margin-top: 24rpx;
+  font-size: 56rpx;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.hero-meta {
+  display: flex;
+  align-items: center;
+  gap: 12rpx;
+  margin-top: 16rpx;
+  font-size: 26rpx;
+  color: rgba(255, 255, 255, 0.82);
+}
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 8rpx;
+}
+.meta-sep {
+  width: 2rpx;
+  height: 24rpx;
+  background: rgba(255, 255, 255, 0.3);
+}
+.hero-btn {
+  margin-top: 32rpx;
+}
+
+/* === 指标数据 === */
+.metrics-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16rpx;
+  margin: 32rpx 0 48rpx;
+}
+.metric-card {
+  width: calc(50% - 8rpx);
+  min-height: 208rpx;
+  display: flex;
+  align-items: center;
+  gap: 16rpx;
+  padding: 40rpx 20rpx 24rpx;
+  background: var(--surface);
+  border: 2rpx solid var(--line);
+  border-radius: var(--radius);
+  position: relative;
+}
+.wide-metric {
+  width: 100%;
+  min-height: 168rpx;
+}
+.metric-icon {
+  width: 72rpx;
+  height: 72rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  flex-shrink: 0;
+}
+.metric-icon.blue { color: var(--blue); background: var(--blue-soft); }
+.metric-icon.orange { color: var(--orange); background: var(--orange-soft); }
+.metric-icon.light { color: var(--success); background: #eafaf4; }
+.metric-body { flex: 1; min-width: 0; }
+.metric-value {
+  font-size: 40rpx;
+  font-weight: 800;
+  line-height: 1.2;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.metric-value text {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4rpx;
+}
+.metric-card .meta {
+  font-size: 22rpx;
+  margin-top: 6rpx;
+}
+.trend {
+  position: absolute;
+  top: 16rpx;
+  right: 16rpx;
+  color: var(--success);
+  background: #eafaf4;
+  padding: 4rpx 12rpx;
+  border-radius: var(--radius);
+  font-size: 18rpx;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.streak-dots {
+  display: flex;
+  gap: 8rpx;
+  flex-shrink: 0;
+}
+.streak-dot {
+  width: 14rpx;
+  height: 48rpx;
+  border-radius: 12rpx;
+  background: var(--line);
+}
+.streak-dot.active { background: var(--blue); }
+
+/* === Section 通用 === */
+.section {
+  margin-bottom: 40rpx;
+}
+
+/* === 课程卡片 === */
+.course-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20rpx;
+}
+.course-card {
+  width: calc(50% - 10rpx);
+}
+.course-image {
+  position: relative;
+  height: 264rpx;
+  overflow: hidden;
+}
+.course-image image {
+  width: 100%;
+  height: 100%;
+}
+.course-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, rgba(5, 17, 42, 0.35));
+}
+.image-tag {
+  position: absolute;
+  z-index: 2;
+  top: 20rpx;
+  left: 20rpx;
+  padding: 8rpx 16rpx;
+  border-radius: var(--radius);
+  color: white;
+  background: rgba(15, 28, 56, 0.68);
+  font-size: 20rpx;
+  font-weight: 600;
+}
+.play-orb {
+  position: absolute;
+  z-index: 2;
+  right: 20rpx;
+  bottom: 20rpx;
+  width: 64rpx;
+  height: 64rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  color: white;
+  background: var(--blue);
+}
+.course-copy {
+  padding: 24rpx;
+}
+.course-copy .meta {
+  margin-top: 12rpx;
+  font-size: 22rpx;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* === 图表卡片 === */
+.chart-card {
+  height: 452rpx;
+  padding: 36rpx;
+}
+.chart-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.chart-value {
+  font-size: 44rpx;
+  font-weight: 800;
+  color: var(--ink);
+}
+.chart-value text {
+  font-size: 22rpx;
+  font-weight: 500;
+  color: var(--muted);
+  margin-left: 4rpx;
+}
+.mini-chart {
+  height: 232rpx;
+  display: flex;
+  align-items: flex-end;
+  gap: 18rpx;
+  margin-top: 32rpx;
+  padding-top: 16rpx;
+  border-bottom: 2rpx solid var(--line);
+}
+.bar-wrap {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14rpx;
+}
+.chart-bar {
+  width: 100%;
+  max-width: 36rpx;
+  border-radius: 8rpx 8rpx 0 0;
+  background: #dce6ff;
+  transition: height 0.3s;
+}
+.chart-bar.highlight {
+  background: var(--blue);
+}
+.chart-label {
+  color: var(--muted);
+  font-size: 18rpx;
+  height: 20rpx;
+}
+</style>

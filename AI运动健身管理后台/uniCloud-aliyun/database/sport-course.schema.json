@@ -1,0 +1,199 @@
+// 文档教程: https://uniapp.dcloud.net.cn/uniCloud/schema
+{
+	"bsonType": "object",
+	"required": ["title", "cover_images", "duration", "calories"],
+	"permission": {
+		"read": true,
+		"create": "'admin' in auth.role || 'CREATE_SPORT_COURSE' in auth.permission",
+		"update": "'admin' in auth.role || 'UPDATE_SPORT_COURSE' in auth.permission",
+		"delete": "'admin' in auth.role || 'DELETE_SPORT_COURSE' in auth.permission"
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"title": {
+			"bsonType": "string",
+			"title": "课程名称",
+			"description": "课程名称",
+			"minLength": 1,
+			"maxLength": 30,
+			"trim": "both"
+		},
+		"description": {
+			"bsonType": "string",
+			"title": "课程简介",
+			"description": "课程内容简介，不超过 200 字",
+			"maxLength": 200,
+			"trim": "both",
+			"component": {
+				"name": "textarea"
+			}
+		},
+		"cover_images": {
+			"bsonType": "array",
+			"title": "课程封面图",
+			"description": "支持上传多张封面图，列表展示第一张",
+			"items": {
+				"bsonType": "file",
+				"title": "封面图片"
+			}
+		},
+		"detail_images": {
+			"bsonType": "array",
+			"title": "课程详情图",
+			"description": "课程详情长图，选填，最多 9 张",
+			"items": {
+				"bsonType": "file",
+				"title": "详情图片"
+			}
+		},
+		"duration": {
+			"bsonType": "int",
+			"title": "课程时长",
+			"description": "课程时长，单位分钟",
+			"minimum": 1,
+			"maximum": 600
+		},
+		"calories": {
+			"bsonType": "int",
+			"title": "预计消耗",
+			"description": "课程预计消耗，单位千卡",
+			"minimum": 0,
+			"maximum": 5000
+		},
+		"difficulty": {
+			"bsonType": "string",
+			"title": "课程难度",
+			"description": "课程适用难度等级，用于课程库筛选",
+			"enum": ["入门", "初级", "中级", "高级"]
+		},
+		"class_time": {
+			"bsonType": "string",
+			"title": "上课时间",
+			"description": "如：周一、周三 19:00",
+			"trim": "both"
+		},
+		"location": {
+			"bsonType": "string",
+			"title": "上课地点",
+			"trim": "both"
+		},
+		"teacher": {
+			"bsonType": "string",
+			"title": "授课老师",
+			"trim": "both"
+		},
+		"category": {"bsonType": "string", "title": "课程分类", "description": "关联 sport-category 表的分类名称，用于课程库筛选"},
+		"status": {
+			"bsonType": "string",
+			"title": "发布状态",
+			"description": "草稿/已上架/已下架，历史数据为空时按已上架处理",
+			"enum": ["草稿", "已上架", "已下架"]
+		},
+		"sort": {
+			"bsonType": "int",
+			"title": "排序权重",
+			"description": "数字越小越靠前",
+			"minimum": 0,
+			"defaultValue": 0
+		},
+		"capacity": {
+			"bsonType": "int",
+			"title": "名额上限",
+			"description": "0 表示不限制名额",
+			"minimum": 0,
+			"defaultValue": 0
+		},
+		"enrolled": {
+			"bsonType": "int",
+			"title": "已报名人数",
+			"description": "由业务端写入，后台只读",
+			"minimum": 0,
+			"defaultValue": 0
+		},
+		"target_audience": {
+			"bsonType": "string",
+			"title": "适合人群",
+			"maxLength": 100,
+			"trim": "both"
+		},
+		"contraindications": {
+			"bsonType": "string",
+			"title": "运动禁忌",
+			"maxLength": 200,
+			"trim": "both"
+		},
+		"equipment": {
+			"bsonType": "string",
+			"title": "所需器械",
+			"maxLength": 100,
+			"trim": "both"
+		},
+		"tags": {
+			"bsonType": "array",
+			"title": "课程标签",
+			"description": "用于搜索与推荐",
+			"items": {
+				"bsonType": "string",
+				"title": "标签"
+			}
+		},
+		"teacher_avatar": {
+			"bsonType": "array",
+			"title": "教练头像",
+			"description": "最多 1 张",
+			"items": {
+				"bsonType": "file",
+				"title": "头像图片"
+			}
+		},
+		"teacher_intro": {
+			"bsonType": "string",
+			"title": "教练简介",
+			"maxLength": 200,
+			"trim": "both"
+		},
+		"video_url": {
+			"bsonType": "string",
+			"title": "动作演示视频",
+			"description": "外链地址，选填",
+			"maxLength": 300,
+			"trim": "both"
+		},
+		"price": {
+			"bsonType": "int",
+			"title": "课程价格",
+			"description": "单位元，0 表示免费",
+			"minimum": 0,
+			"defaultValue": 0
+		},
+		"member_level": {
+			"bsonType": "string",
+			"title": "可见会员等级",
+			"enum": ["全部用户", "普通会员", "VIP会员"]
+		},
+		"view_count": {
+			"bsonType": "int",
+			"title": "浏览数",
+			"description": "由业务端写入，后台只读",
+			"minimum": 0,
+			"defaultValue": 0
+		},
+		"favorite_count": {
+			"bsonType": "int",
+			"title": "收藏数",
+			"description": "由业务端写入，后台只读",
+			"minimum": 0,
+			"defaultValue": 0
+		},
+		"lessons": {"bsonType": "array", "title": "训练动作", "description": "课程包含的训练动作列表，按顺序展示", "items": {"bsonType": "object", "properties": {"name": {"bsonType": "string", "title": "动作名称"}, "duration": {"bsonType": "int", "title": "动作时长（秒）", "minimum": 1}, "image": {"bsonType": "object", "title": "动作图片"}}}},
+	"created_at": {
+			"bsonType": "timestamp",
+			"title": "创建时间",
+			"forceDefaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

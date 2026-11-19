@@ -1,0 +1,33 @@
+// 课程收藏，用户与课程组合唯一
+{
+	"bsonType": "object",
+	"required": ["user_id", "course_id", "created_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID",
+			"description": "uni-id-users 的 _id"
+		},
+		"course_id": {
+			"bsonType": "string",
+			"title": "课程ID",
+			"description": "sport-course 的 _id"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "收藏时间",
+			"forceDefaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

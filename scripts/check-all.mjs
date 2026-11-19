@@ -1,0 +1,39 @@
+// 一条命令跑完本项目的全部静态检查。改完代码跑这个，别逐个手敲。
+// 用法：node scripts/check-all.mjs   （退出码 1 = 有检查失败）
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+
+const CHECKS = [
+  { name: '两端 schema 字段同步 + 云对象白名单', script: 'check-schema-sync.mjs' },
+  { name: '课程分类不写死', script: 'check-hardcode.mjs' },
+  { name: 'Vue script 段语法', script: 'check-vue.mjs' },
+];
+
+let failed = 0;
+
+for (const { name, script } of CHECKS) {
+  process.stdout.write(`\n▸ ${name} ... `);
+  const r = spawnSync(process.execPath, [join(ROOT, 'scripts', script)], {
+    stdio: 'pipe',
+    encoding: 'utf8',
+  });
+  if (r.status === 0) {
+    console.log('通过');
+    const out = (r.stdout || '').trim();
+    if (out) console.log(`  ${out}`);
+  } else {
+    failed += 1;
+    console.log('失败');
+    const detail = `${r.stdout || ''}${r.stderr || ''}`.trim();
+    if (detail) console.log(detail.replace(/^/gm, '  '));
+  }
+}
+
+if (failed) {
+  console.error(`\n${failed} 项检查失败`);
+  process.exit(1);
+}
+console.log('\n全部检查通过');

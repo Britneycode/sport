@@ -1,0 +1,48 @@
+// 用户消息中心，训练完成和目标达成时写入
+{
+	"bsonType": "object",
+	"required": ["user_id", "type", "title", "content", "read", "created_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"type": {
+			"bsonType": "string",
+			"title": "消息类型",
+			"enum": ["workout", "goal", "system"]
+		},
+		"title": {
+			"bsonType": "string",
+			"title": "标题",
+			"maxLength": 80
+		},
+		"content": {
+			"bsonType": "string",
+			"title": "正文",
+			"maxLength": 500
+		},
+		"read": {
+			"bsonType": "bool",
+			"title": "是否已读"
+		},
+		"period_key": {
+			"bsonType": "string",
+			"title": "去重周期",
+			"description": "目标达成消息使用 YYYY-Www，防止同一周重复创建"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "创建时间"
+		}
+	}
+}

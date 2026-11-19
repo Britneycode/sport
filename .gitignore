@@ -1,0 +1,16 @@
+# Alma 工作快照（本机工具产物）
+.alma-snapshots
+
+# HBuilderX / uni-app 构建产物
+unpackage/
+
+# 依赖与系统文件
+node_modules/
+.DS_Store
+Thumbs.db
+
+# 编辑器
+.hbuilderx/
+.idea/
+.vscode/
+*.log

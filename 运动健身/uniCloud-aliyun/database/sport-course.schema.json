@@ -1,0 +1,80 @@
+// 文档教程: https://uniapp.dcloud.net.cn/uniCloud/schema
+{
+	"bsonType": "object",
+	"required": ["title", "cover_images", "duration", "calories"],
+	"permission": {
+		"read": true,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"title": {
+			"bsonType": "string",
+			"title": "课程标题",
+			"description": "课程名称",
+			"minLength": 1,
+			"maxLength": 60
+		},
+		"description": {
+			"bsonType": "string",
+			"title": "课程简介",
+			"description": "课程内容简介"
+		},
+		"cover_images": {
+			"bsonType": "array",
+			"title": "课程封面图",
+			"description": "支持上传多张封面图，列表展示第一张",
+			"items": {
+				"bsonType": "file",
+				"title": "封面图片"
+			}
+		},
+		"detail_images": {
+			"bsonType": "array",
+			"title": "课程详情图",
+			"description": "支持上传多张详情图",
+			"items": {
+				"bsonType": "file",
+				"title": "详情图片"
+			}
+		},
+		"duration": {
+			"bsonType": "int",
+			"title": "课程分钟数",
+			"description": "课程时长，单位分钟",
+			"minimum": 1
+		},
+		"calories": {
+			"bsonType": "int",
+			"title": "课程千卡数",
+			"description": "课程预计消耗，单位千卡",
+			"minimum": 0
+		},
+		"class_time": {
+			"bsonType": "string",
+			"title": "上课时间",
+			"description": "如：周一、周三 19:00"
+		},
+		"location": {
+			"bsonType": "string",
+			"title": "上课地点"
+		},
+		"teacher": {
+			"bsonType": "string",
+			"title": "老师名字"
+		},
+		"category": {"bsonType": "string", "title": "课程分类", "description": "关联 sport-category 表的分类名称，用于课程库筛选"},
+		"lessons": {"bsonType": "array", "title": "训练动作", "description": "课程包含的训练动作列表，按顺序展示", "items": {"bsonType": "object", "properties": {"name": {"bsonType": "string", "title": "动作名称"}, "duration": {"bsonType": "int", "title": "动作时长（秒）", "minimum": 1}, "image": {"bsonType": "object", "title": "动作图片"}}}},
+	"created_at": {
+			"bsonType": "timestamp",
+			"title": "创建时间",
+			"forceDefaultValue": {
+				"$env": "now"
+			}
+		}
+	}
+}

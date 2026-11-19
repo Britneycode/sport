@@ -1,0 +1,12 @@
+[
+  {
+    "IndexName": "user_recorded",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "user_id", "Direction": "1" },
+        { "Name": "recorded_at", "Direction": "-1" }
+      ],
+      "MgoIsUnique": false
+    }
+  }
+]

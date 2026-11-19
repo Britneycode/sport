@@ -1,0 +1,139 @@
+// 两端 uniCloud schema 是手工同步的副本，漏一处就是「后台存了小程序读不到」且不报错。
+// 用法：node scripts/check-schema-sync.mjs   （退出码 1 = 有问题）
+//
+// 检查范围只覆盖本项目自己维护的 sport-* schema。uni-admin 模板自带的
+// opendb-* / uni-stat-* 不在范围内：它们是上游文件，缩进与字段都不归我们管。
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const MINI = join(ROOT, '运动健身', 'uniCloud-aliyun');
+const ADMIN = join(ROOT, 'AI运动健身管理后台', 'uniCloud-aliyun');
+
+const errors = [];
+
+// schema 文件带 // 与 /* */ 注释（uni-app 惯例），去注释后按 JSON 解析
+const stripComments = (raw) =>
+  raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+const parseSchema = (path) => {
+  const raw = readFileSync(path, 'utf8');
+  try {
+    return { doc: JSON.parse(stripComments(raw)), raw };
+  } catch (e) {
+    errors.push(`${path}\n  JSON 解析失败（去注释后）：${e.message}`);
+    return null;
+  }
+};
+
+const listSportSchemas = (dir) =>
+  readdirSync(join(dir, 'database'))
+    .filter((f) => f.startsWith('sport-') && f.endsWith('.schema.json'))
+    .sort();
+
+const miniFiles = listSportSchemas(MINI);
+const adminFiles = listSportSchemas(ADMIN);
+
+// 1) 小程序端字段必须是后台字段的子集。
+//    后台管全量（含运营字段），小程序端只读展示用子集 —— 单向包含，不是相等。
+const shared = miniFiles.filter((f) => adminFiles.includes(f));
+for (const file of shared) {
+  const mini = parseSchema(join(MINI, 'database', file));
+  const admin = parseSchema(join(ADMIN, 'database', file));
+  if (!mini || !admin) continue;
+  const miniFields = Object.keys(mini.doc.properties || {});
+  const adminFields = Object.keys(admin.doc.properties || {});
+  const onlyMini = miniFields.filter((k) => !adminFields.includes(k));
+  if (onlyMini.length) {
+    errors.push(
+      [
+        `${file} 小程序端有后台没有的字段：${onlyMini.join(', ')}`,
+        `  位置：运动健身/uniCloud-aliyun/database/${file}`,
+        `  后果：后台无法写入这些字段，小程序端永远读到空值`,
+        `  修法：把字段补到 AI运动健身管理后台/uniCloud-aliyun/database/${file}`,
+      ].join('\n'),
+    );
+  }
+}
+
+// 2) sport-course 的每个字段都要能被小程序端读到（云对象白名单 + 后台 validator 常量）。
+//    只校验小程序端 schema 的字段：后台独有的运营字段不需要小程序读。
+const courseSchema = parseSchema(join(MINI, 'database', 'sport-course.schema.json'));
+if (courseSchema) {
+  const schemaFields = Object.keys(courseSchema.doc.properties || {}).filter((k) => k !== '_id');
+
+  const objPath = join(MINI, 'cloudfunctions', 'sport-course', 'index.obj.js');
+  const objSrc = readFileSync(objPath, 'utf8');
+  const whitelistBlock = objSrc.match(/const COURSE_FIELDS = \{([\s\S]*?)\n\}/);
+  if (!whitelistBlock) {
+    errors.push(`${objPath}\n  找不到 COURSE_FIELDS 白名单常量`);
+  } else {
+    const whitelisted = [...whitelistBlock[1].matchAll(/^\s*(\w+):/gm)].map((m) => m[1]);
+    const missing = schemaFields.filter((f) => !whitelisted.includes(f));
+    if (missing.length) {
+      errors.push(
+        [
+          `sport-course 云对象白名单缺字段：${missing.join(', ')}`,
+          `  位置：${objPath} 的 COURSE_FIELDS`,
+          `  后果：小程序端 getList 拿不到这些字段（不报错，静默缺字段）`,
+          `  修法：在 COURSE_FIELDS 里补上，值写 true`,
+        ].join('\n'),
+      );
+    }
+  }
+
+  const validatorPath = join(ADMIN, '..', 'js_sdk', 'validator', 'sport-course.js');
+  const validatorSrc = readFileSync(validatorPath, 'utf8');
+  const detailMatch = validatorSrc.match(/const COURSE_DETAIL_FIELDS = '([^']*)'/);
+  if (!detailMatch) {
+    errors.push(`${validatorPath}\n  找不到 COURSE_DETAIL_FIELDS 常量`);
+  } else {
+    const detailFields = detailMatch[1].split(',').map((s) => s.trim()).filter(Boolean);
+    const missing = schemaFields.filter((f) => !detailFields.includes(f));
+    if (missing.length) {
+      errors.push(
+        [
+          `后台 COURSE_DETAIL_FIELDS 缺字段：${missing.join(', ')}`,
+          `  位置：${validatorPath}`,
+          `  后果：编辑页回显时读不到这些字段`,
+          `  修法：把字段名加进 COURSE_DETAIL_FIELDS 的逗号分隔串`,
+        ].join('\n'),
+      );
+    }
+  }
+}
+
+// 3) 缩进一致性：本项目 sport-* schema 用 tab，混入空格缩进会让 diff 整文件炸开。
+//    这是本项目的约定，不适用于模板文件。
+for (const [label, dir, files] of [
+  ['小程序端', MINI, miniFiles],
+  ['后台', ADMIN, adminFiles],
+]) {
+  for (const file of files) {
+    const parsed = parseSchema(join(dir, 'database', file));
+    if (!parsed) continue;
+    const badLine = parsed.raw
+      .split('\n')
+      .map((line, i) => ({ line, i: i + 1 }))
+      .find(({ line }) => /^ {2,}/.test(line) && !/^\s*\*/.test(line));
+    if (badLine) {
+      errors.push(
+        [
+          `${label} ${file} 有空格缩进（本项目约定 tab）`,
+          `  首个位置：第 ${badLine.i} 行`,
+          `  修法：把该文件缩进统一成 tab，别用 JSON.stringify 往返重写（会整文件 diff）`,
+        ].join('\n'),
+      );
+    }
+  }
+}
+
+if (errors.length) {
+  console.error('schema 同步检查失败：\n');
+  errors.forEach((e, i) => console.error(`${i + 1}. ${e}\n`));
+  process.exit(1);
+}
+console.log(
+  `schema 同步检查通过（sport-* schema 共 ${shared.length} 个，字段包含关系、云对象白名单、validator 常量一致）`,
+);

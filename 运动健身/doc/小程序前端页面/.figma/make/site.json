@@ -1,0 +1,10 @@
+{
+  "description": "This fitness app offers users workout courses, training plans, progress tracking, and data statistics, all in a modern, responsive design for an enhanced mobile experience.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

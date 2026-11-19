@@ -1,0 +1,69 @@
+// 课程训练记录，从开始到结束形成一条完整记录
+{
+	"bsonType": "object",
+	"required": ["user_id", "course_id", "course_title", "status", "started_at", "created_at"],
+	"permission": {
+		"read": false,
+		"create": false,
+		"update": false,
+		"delete": false
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"course_id": {
+			"bsonType": "string",
+			"title": "课程ID"
+		},
+		"course_title": {
+			"bsonType": "string",
+			"title": "课程标题快照"
+		},
+		"cover_url": {
+			"bsonType": "string",
+			"title": "课程封面快照"
+		},
+		"status": {
+			"bsonType": "string",
+			"title": "训练状态",
+			"enum": ["in_progress", "completed"]
+		},
+		"started_at": {
+			"bsonType": "timestamp",
+			"title": "开始时间"
+		},
+		"finished_at": {
+			"bsonType": "timestamp",
+			"title": "结束时间"
+		},
+		"duration_minutes": {
+			"bsonType": "int",
+			"title": "实际训练分钟",
+			"minimum": 0
+		},
+		"calories": {
+			"bsonType": "int",
+			"title": "实际消耗千卡",
+			"minimum": 0
+		},
+		"planned_duration": {
+			"bsonType": "int",
+			"title": "课程计划分钟",
+			"minimum": 0
+		},
+		"planned_calories": {
+			"bsonType": "int",
+			"title": "课程计划千卡",
+			"minimum": 0
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "记录创建时间"
+		}
+	}
+}

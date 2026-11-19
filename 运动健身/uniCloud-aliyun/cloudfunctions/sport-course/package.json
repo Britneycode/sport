@@ -1,0 +1,7 @@
+{
+  "name": "sport-course",
+  "dependencies": {},
+  "extensions": {
+    "uni-cloud-jql": {}
+  }
+}

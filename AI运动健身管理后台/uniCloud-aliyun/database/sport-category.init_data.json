@@ -1,0 +1,7 @@
+[
+	{ "name": "燃脂", "sort": 1, "description": "高强度有氧与间歇训练，帮助快速燃脂" },
+	{ "name": "塑形", "sort": 2, "description": "局部塑形与线条雕刻训练" },
+	{ "name": "增肌", "sort": 3, "description": "力量与抗阻训练，提升肌肉围度" },
+	{ "name": "瑜伽", "sort": 4, "description": "柔韧与平衡的瑜伽课程" },
+	{ "name": "拉伸", "sort": 5, "description": "训练前后放松与柔韧性拉伸" }
+]
