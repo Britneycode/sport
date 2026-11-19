@@ -17,8 +17,11 @@
             />
           </view>
           <view class="profile-name-wrap">
-            <view class="profile-name">{{ userInfo.nickname || '未登录' }}</view>
+            <view class="profile-name">{{ displayName.text }}</view>
             <view v-if="isLoggedIn" class="profile-level">{{ summary.levelTitle }} Lv.{{ summary.level }}</view>
+            <view v-if="displayName.canSetNickname" class="profile-set-nickname" @click="onSetNickname">
+              点此设置昵称
+            </view>
           </view>
           <view class="icon-action profile-settings" @click="onSettings">
             <image class="icon" src="/static/icons/settings-white.png" />
@@ -176,6 +179,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store, mutations } from '@/uni_modules/uni-id-pages/common/store.js'
+import { displayNameOf } from '@/common/display-name.js'
 
 const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -184,6 +188,8 @@ const statusBarHeight = ref(20)
 const userInfo = ref(store.userInfo || {})
 const avatarUrl = ref(FALLBACK_AVATAR)
 const isLoggedIn = computed(() => !!store.userInfo._id)
+// 昵称为空 ≠ 未登录：微信小程序注册时 uni-id 拿不到昵称，见 common/display-name.js
+const displayName = computed(() => displayNameOf(userInfo.value))
 const summary = ref({
   level: 1,
   levelTitle: '活力达人',
@@ -295,6 +301,12 @@ const onSettings = () => {
     uni.showToast({ title: '请先登录', icon: 'none' })
     return
   }
+  uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/userinfo/userinfo' })
+}
+
+// 引导去设置昵称：userinfo 页里点「昵称」即可填写
+const onSetNickname = () => {
+  if (!isLoggedIn.value) return
   uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/userinfo/userinfo' })
 }
 
@@ -512,6 +524,12 @@ const onLogout = () => {
   border-radius: var(--radius);
   background: rgba(255, 255, 255, 0.14);
   font-size: 20rpx;
+}
+.profile-set-nickname {
+  margin-top: 10rpx;
+  font-size: 22rpx;
+  color: rgba(255, 255, 255, 0.82);
+  text-decoration: underline;
 }
 .profile-settings {
   width: 88rpx;
