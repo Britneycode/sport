@@ -171,10 +171,11 @@ const loadCourseState = async () => {
 onLoad(async (options) => {
   const courseId = options?.id ? decodeURIComponent(options.id) : ''
   try {
-    const { list } = await uniCloud.importObject('sport-course').getList()
+    const courseApi = uniCloud.importObject('sport-course')
+    // 有 id 直接按 id 取单门；没 id 才退回列表取第一门
     const selected = courseId
-      ? (list || []).find(item => item._id === courseId)
-      : (list || [])[0]
+      ? (await courseApi.getDetail(courseId)).course
+      : ((await courseApi.getList()).list || [])[0]
     if (!selected) {
       loadFailed.value = true
       uni.showToast({ title: '未找到该课程', icon: 'none' })
@@ -185,7 +186,7 @@ onLoad(async (options) => {
     await loadCourseState()
   } catch (e) {
     loadFailed.value = true
-    console.error('[sport-course] getList failed', e)
+    console.error('[sport-course] getDetail failed', e)
     uni.showToast({ title: '课程加载失败，请稍后重试', icon: 'none' })
   }
 })

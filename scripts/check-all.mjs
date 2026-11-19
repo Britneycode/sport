@@ -9,6 +9,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const CHECKS = [
   { name: '两端 schema 字段同步 + 云对象白名单', script: 'check-schema-sync.mjs' },
   { name: '课程分类不写死', script: 'check-hardcode.mjs' },
+  { name: 'sport-course 云对象行为', script: 'check-cloud-object.mjs' },
   { name: 'Vue script 段语法', script: 'check-vue.mjs' },
 ];
 

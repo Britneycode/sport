@@ -16,7 +16,7 @@ export PATH="/d/02/node:$PATH"
 node scripts/check-all.mjs
 ```
 
-通过时输出三行「通过」，失败时会直接写明：哪个文件、第几行、为什么错、怎么改、参照哪个文件。
+通过时输出四行「通过」，失败时会直接写明：哪个文件、第几行、为什么错、怎么改、参照哪个文件。
 
 单项排查时也可以只跑其中一个：
 
@@ -24,6 +24,7 @@ node scripts/check-all.mjs
 |---|---|
 | `node scripts/check-schema-sync.mjs` | 两端 sport-* schema 字段包含关系、云对象 `COURSE_FIELDS` 白名单、后台 `COURSE_DETAIL_FIELDS`、schema 缩进 |
 | `node scripts/check-hardcode.mjs` | 写死的分类名数组、`category` 的 `enum`、残留的 `category_valuetotext` |
+| `node scripts/check-cloud-object.mjs` | `sport-course` 云对象行为（getDetail 返回值、查不到返回 null、非法 id 不查库、字段白名单、getList 排序与 limit） |
 | `node scripts/check-vue.mjs` | 业务 `.vue` 的每个 `<script>` 块语法（`node --check`） |
 
 这些脚本的边界（别指望它们保证什么）：`<template>` 的语法、样式、组件是否存在、运行时行为都不查 —— 那些只能靠 HBuilderX 编译和手工点。

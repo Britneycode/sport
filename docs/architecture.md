@@ -13,8 +13,8 @@
 
 ### 读课程 / 分类（用户侧）
 ```
-pages/courses → uniCloud.importObject('sport-course').getList()   (白名单字段)
-pages/course-detail → 同上（取整表再按 id 找，无 getDetail 接口）
+pages/courses → uniCloud.importObject('sport-course').getList()      (白名单字段)
+pages/course-detail → 同上（有 id 走 getDetail(id) 精确取单门；无 id 才退回 getList 取第一门）
 分类筛选条 → uniCloud.database().collection('sport-category')     (直连，read: true)
 ```
 
@@ -23,6 +23,8 @@ pages/course-detail → 同上（取整表再按 id 找，无 getDetail 接口�
 uniCloud.importObject('sport-user').<method>
 ```
 云对象方法清单见 `sport-user/index.obj.js`：getHome / getRecords / getProfile / toggleFavorite / getCourseState / saveWeeklyGoal / setCheckin / startTraining / finishTraining / saveBodyMetric 等。所有方法先经 `ensureUser` 取当前登录用户。
+
+`sport-course` 云对象只有两个方法，都不需要登录：`getList()`（列表，limit 100，按 created_at 升序）、`getDetail(courseId)`（按 _id 精确取单门，查不到返回 `{course: null}`）。两者共用同一份 `COURSE_FIELDS` 白名单。
 
 ### 后台课程 / 分类管理
 ```
