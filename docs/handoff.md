@@ -4,10 +4,11 @@
 
 ## 待完成：HBuilderX 云端部署（代码已改好，云端未生效）
 
-以下改动已在文件中，但**云端还是旧状态**，需要在 HBuilderX 里操作（详见 `docs/runbook.md` §2）：
+⚠️ **两端共用同一个 uniCloud 服务空间**（主人 2026-11-19 确认）⇒ 云端每个集合只有一份 schema，
+**只在一端上传**即可，且**不要用「下载所有 DB Schema」**（会把云端状态拉回来覆盖本地，见 ADR 0004）。
 
-- [ ] 两端上传 `sport-course.schema.json`（新增 lessons 字段）
-- [ ] 两端上传 `sport-category.schema.json`（新表）
+- [ ] 上传 `sport-course.schema.json`（29 字段 + lessons + admin 可写，两端文件已一致）
+- [ ] 上传 `sport-category.schema.json`（新表，admin 可写）
 - [ ] 初始化 `sport-category.init_data.json`（5 个默认分类）
 - [ ] 初始化/核对 `opendb-admin-menus.init_data.json`（新增课程管理三条菜单），或后台菜单管理手动核对
 - [ ] 重新上传部署云对象 `sport-course`（白名单加了 lessons + 新增 getDetail 方法）
@@ -16,7 +17,9 @@
 
 ## 待确认
 
-- 两端 manifest appid 不同（小程序 `__UNI__0B1DB73`、后台 `__UNI__3C343C6`）。若两端实际没绑同一个 uniCloud 服务空间，则共享数据（课程、分类）不会互通，需在 HBuilderX 里把两端绑到同一空间。**状态：未确认。**
+- 后台 admin 账号的 `uni-id-users.role` 是否包含 `admin`。schema 权限用
+  `'admin' in auth.role` 判定，若该账号没 admin 角色，后台写库会被拒。
+  **状态：未确认**（后台能进菜单说明角色对，但写入路径尚未真机验证）。
 
 ## 静态检查（2026-11-19 新增，无需部署）
 

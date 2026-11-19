@@ -1,0 +1,30 @@
+// 每日打卡，用户与日期组合唯一
+{
+	"bsonType": "object",
+	"required": ["user_id", "date", "created_at"],
+		"permission": {
+		"read": true,
+		"create": "'admin' in auth.role || 'CREATE_SPORT_CHECKINS' in auth.permission",
+		"update": "'admin' in auth.role || 'UPDATE_SPORT_CHECKINS' in auth.permission",
+		"delete": "'admin' in auth.role || 'DELETE_SPORT_CHECKINS' in auth.permission"
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"date": {
+			"bsonType": "string",
+			"title": "打卡日期",
+			"description": "YYYY-MM-DD，按 Asia/Shanghai 计算",
+			"pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "打卡时间"
+		}
+	}
+}

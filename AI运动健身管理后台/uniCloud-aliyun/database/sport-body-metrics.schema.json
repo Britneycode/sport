@@ -1,0 +1,46 @@
+// 身体数据历史，一次保存一条
+{
+	"bsonType": "object",
+	"required": ["user_id", "weight", "recorded_at", "created_at"],
+		"permission": {
+		"read": true,
+		"create": "'admin' in auth.role || 'CREATE_SPORT_BODY_METRICS' in auth.permission",
+		"update": "'admin' in auth.role || 'UPDATE_SPORT_BODY_METRICS' in auth.permission",
+		"delete": "'admin' in auth.role || 'DELETE_SPORT_BODY_METRICS' in auth.permission"
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"weight": {
+			"bsonType": "double",
+			"title": "体重（kg）",
+			"minimum": 20,
+			"maximum": 300
+		},
+		"body_fat": {
+			"bsonType": "double",
+			"title": "体脂率（%）",
+			"minimum": 1,
+			"maximum": 70
+		},
+		"waist": {
+			"bsonType": "double",
+			"title": "腰围（cm）",
+			"minimum": 30,
+			"maximum": 200
+		},
+		"recorded_at": {
+			"bsonType": "timestamp",
+			"title": "记录时间"
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "创建时间"
+		}
+	}
+}

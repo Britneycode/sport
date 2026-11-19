@@ -22,11 +22,14 @@ node scripts/check-all.mjs
 
 | 脚本 | 拦什么 |
 |---|---|
-| `node scripts/check-schema-sync.mjs` | 两端 sport-* schema 字段包含关系、云对象 `COURSE_FIELDS` 白名单、后台 `COURSE_DETAIL_FIELDS`、schema 缩进 |
+| `node scripts/check-schema-sync.mjs` | 两端 sport-* schema 字段集分叉、任一端写权限是 false、云对象 `COURSE_FIELDS` 写了 schema 里没有的字段、后台 `COURSE_DETAIL_FIELDS` 缺字段、schema 缩进 |
 | `node scripts/check-hardcode.mjs` | 写死的分类名数组、`category` 的 `enum`、残留的 `category_valuetotext` |
 | `node scripts/check-cloud-object.mjs` | `sport-course` 云对象行为（getDetail 返回值、查不到返回 null、非法 id 不查库、字段白名单、getList 排序与 limit） |
 | `node scripts/check-display-name.mjs` | 个人中心显示名判断（昵称为空 ≠ 未登录）+ profile 页确实接线的断言 |
 | `node scripts/check-vue.mjs` | 业务 `.vue` 的每个 `<script>` 块语法（`node --check`） |
+
+改完 schema 后如果 `check-schema-sync` 报两端不一致，跑 `node scripts/sync-schema-permission.mjs` 对齐
+（它会从 git HEAD 恢复完整字段集，并把两端权限统一成 admin 可写）。
 
 这些脚本的边界（别指望它们保证什么）：`<template>` 的语法、样式、组件是否存在、运行时行为都不查 —— 那些只能靠 HBuilderX 编译和手工点。
 
@@ -34,7 +37,10 @@ node scripts/check-all.mjs
 
 每次改了 schema / init_data / 云对象后按顺序做：
 
-1. **同步云端 schema**：两端项目里分别右键对应 `*.schema.json` →「上传 DB Schema」。改了 `sport-course` 两个端都要传。
+1. **同步云端 schema**：**只在一端上传**。两个项目共用同一个 uniCloud 服务空间，云端每个集合只有一份
+   schema，在哪端上传都会覆盖另一端 —— 而两端文件现在必须一致（见 `docs/decisions/0004`）。
+   右键 `*.schema.json` →「上传 DB Schema」即可（两端文件一样，传哪端结果相同）。
+   ⚠️ **不要用「下载所有 DB Schema」来同步**：它会把云端当前状态拉回来覆盖本地。
 2. **灌初始数据**（仅首次或数据缺失时）：右键 `sport-category.init_data.json` →「初始化云数据库」；菜单变更后右键 `opendb-admin-menus.init_data.json` 同样初始化（或在后台「系统管理-菜单管理」手动核对三条：课程管理 / 课程列表 / 课程分类）。
 3. **部署云对象**：改了 `uniCloud-aliyun/cloudfunctions/sport-course` 或 `sport-user` → 右键云函数目录 →「上传部署」。
 4. **后台验证**（运行到 Chrome）：左侧应出现「课程管理」菜单；课程分类页能增删改（同名有查重提示）；课程列表的分类筛选下拉与分类表一致；新增课程可编辑训练动作（名称/时长/图片），编辑回显完整。

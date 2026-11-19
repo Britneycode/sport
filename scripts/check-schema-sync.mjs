@@ -35,8 +35,9 @@ const listSportSchemas = (dir) =>
 const miniFiles = listSportSchemas(MINI);
 const adminFiles = listSportSchemas(ADMIN);
 
-// 1) 小程序端字段必须是后台字段的子集。
-//    后台管全量（含运营字段），小程序端只读展示用子集 —— 单向包含，不是相等。
+// 1) 两端 schema 必须完全一致。
+//    两个项目共用同一个 uniCloud 服务空间 ⇒ 云端只有一份 schema，
+//    在任一端「上传 DB Schema」都会覆盖另一端。两份文件不一致 = 迟早被覆盖。
 const shared = miniFiles.filter((f) => adminFiles.includes(f));
 for (const file of shared) {
   const mini = parseSchema(join(MINI, 'database', file));
@@ -45,15 +46,38 @@ for (const file of shared) {
   const miniFields = Object.keys(mini.doc.properties || {});
   const adminFields = Object.keys(admin.doc.properties || {});
   const onlyMini = miniFields.filter((k) => !adminFields.includes(k));
-  if (onlyMini.length) {
-    errors.push(
-      [
-        `${file} 小程序端有后台没有的字段：${onlyMini.join(', ')}`,
-        `  位置：运动健身/uniCloud-aliyun/database/${file}`,
-        `  后果：后台无法写入这些字段，小程序端永远读到空值`,
-        `  修法：把字段补到 AI运动健身管理后台/uniCloud-aliyun/database/${file}`,
-      ].join('\n'),
+  const onlyAdmin = adminFields.filter((k) => !miniFields.includes(k));
+  if (onlyMini.length || onlyAdmin.length) {
+    const lines = [`${file} 两端 schema 字段集不一致`];
+    if (onlyMini.length) lines.push(`  仅小程序端有：${onlyMini.join(', ')}`);
+    if (onlyAdmin.length) lines.push(`  仅后台有：${onlyAdmin.join(', ')}`);
+    lines.push(
+      '  后果：两端共用一个服务空间，谁后上传谁覆盖另一份，最终云端字段与某端代码对不上',
+      '  修法：跑 node scripts/sync-schema-permission.mjs 把两端对齐',
     );
+    errors.push(lines.join('\n'));
+  }
+
+  // 写权限不能是 false —— 后台用 uniCloud.database() 客户端直连写库，
+  // 会被 schema 的 create/update/delete: false 直接拦掉。
+  // 两端都要查：同一空间只有一份 schema，任一端是 false 都会在上传时把另一端顶掉。
+  for (const [side, doc] of [
+    ['后台端', admin.doc],
+    ['小程序端', mini.doc],
+  ]) {
+    const perm = doc.permission || {};
+    for (const op of ['create', 'update', 'delete']) {
+      if (perm[op] === false) {
+        errors.push(
+          [
+            `${file} 的 ${op} 权限是 false（${side}）`,
+            `  位置：${side === '后台端' ? 'AI运动健身管理后台' : '运动健身'}/uniCloud-aliyun/database/${file}`,
+            '  后果：后台的新增/修改/删除会被云端拒绝（表单能填，提交失败）',
+            `  修法：跑 node scripts/sync-schema-permission.mjs（两端一起改）`,
+          ].join('\n'),
+        );
+      }
+    }
   }
 }
 
@@ -70,14 +94,16 @@ if (courseSchema) {
     errors.push(`${objPath}\n  找不到 COURSE_FIELDS 白名单常量`);
   } else {
     const whitelisted = [...whitelistBlock[1].matchAll(/^\s*(\w+):/gm)].map((m) => m[1]);
-    const missing = schemaFields.filter((f) => !whitelisted.includes(f));
-    if (missing.length) {
+    // 白名单是小程序端「要读的子集」，可以少于 schema 全部字段；
+    // 但白名单里的每个字段必须在 schema 里存在，否则是写了不存在的字段。
+    const unknown = whitelisted.filter((f) => !schemaFields.includes(f));
+    if (unknown.length) {
       errors.push(
         [
-          `sport-course 云对象白名单缺字段：${missing.join(', ')}`,
+          `sport-course 云对象白名单里有 schema 中不存在的字段：${unknown.join(', ')}`,
           `  位置：${objPath} 的 COURSE_FIELDS`,
-          `  后果：小程序端 getList 拿不到这些字段（不报错，静默缺字段）`,
-          `  修法：在 COURSE_FIELDS 里补上，值写 true`,
+          '  后果：这些字段永远读不到值（不报错，静默为空）',
+          `  修法：删掉它们，或在 schema 里补上（当前 schema 字段：${schemaFields.join(', ')}）`,
         ].join('\n'),
       );
     }
@@ -90,14 +116,15 @@ if (courseSchema) {
     errors.push(`${validatorPath}\n  找不到 COURSE_DETAIL_FIELDS 常量`);
   } else {
     const detailFields = detailMatch[1].split(',').map((s) => s.trim()).filter(Boolean);
+    // 后台表单要编辑全部字段 ⇒ 它的字段集必须覆盖 schema 全部字段
     const missing = schemaFields.filter((f) => !detailFields.includes(f));
     if (missing.length) {
       errors.push(
         [
           `后台 COURSE_DETAIL_FIELDS 缺字段：${missing.join(', ')}`,
           `  位置：${validatorPath}`,
-          `  后果：编辑页回显时读不到这些字段`,
-          `  修法：把字段名加进 COURSE_DETAIL_FIELDS 的逗号分隔串`,
+          '  后果：编辑页回显时读不到这些字段，表单里是空的',
+          '  修法：把字段名加进 COURSE_DETAIL_FIELDS 的逗号分隔串',
         ].join('\n'),
       );
     }

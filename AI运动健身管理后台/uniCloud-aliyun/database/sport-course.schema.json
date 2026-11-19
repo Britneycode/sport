@@ -2,7 +2,7 @@
 {
 	"bsonType": "object",
 	"required": ["title", "cover_images", "duration", "calories"],
-	"permission": {
+		"permission": {
 		"read": true,
 		"create": "'admin' in auth.role || 'CREATE_SPORT_COURSE' in auth.permission",
 		"update": "'admin' in auth.role || 'UPDATE_SPORT_COURSE' in auth.permission",

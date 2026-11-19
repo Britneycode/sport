@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const CHECKS = [
-  { name: '两端 schema 字段同步 + 云对象白名单', script: 'check-schema-sync.mjs' },
+  { name: '两端 schema 一致 + 写权限 + 云对象白名单', script: 'check-schema-sync.mjs' },
   { name: '课程分类不写死', script: 'check-hardcode.mjs' },
   { name: 'sport-course 云对象行为', script: 'check-cloud-object.mjs' },
   { name: '个人中心显示名判断 + 页面接线', script: 'check-display-name.mjs' },

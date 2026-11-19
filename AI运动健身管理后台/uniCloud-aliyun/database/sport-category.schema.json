@@ -2,11 +2,11 @@
 {
 	"bsonType": "object",
 	"required": ["name"],
-	"permission": {
+		"permission": {
 		"read": true,
-		"create": false,
-		"update": false,
-		"delete": false
+		"create": "'admin' in auth.role || 'CREATE_SPORT_CATEGORY' in auth.permission",
+		"update": "'admin' in auth.role || 'UPDATE_SPORT_CATEGORY' in auth.permission",
+		"delete": "'admin' in auth.role || 'DELETE_SPORT_CATEGORY' in auth.permission"
 	},
 	"properties": {
 		"_id": {
