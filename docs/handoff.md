@@ -15,11 +15,12 @@
 - [ ] 后台验证：课程管理菜单可见、分类页增删改、课程表单可编辑训练动作并回显
 - [ ] 小程序验证：筛选条动态分类、详情页训练动作逐条展示（含图片）
 
-## 待确认
+## 已确认的前提（2026-11-19）
 
-- 后台 admin 账号的 `uni-id-users.role` 是否包含 `admin`。schema 权限用
-  `'admin' in auth.role` 判定，若该账号没 admin 角色，后台写库会被拒。
-  **状态：未确认**（后台能进菜单说明角色对，但写入路径尚未真机验证）。
+- **admin 账号的 `role` 里确实有 `admin`**（主人确认）。两条依赖它的链路都通：
+  - schema 写权限 `'admin' in auth.role` → 后台能新增/修改/删除
+  - 菜单过滤 `components/uni-data-menu/uni-data-menu.vue` 的 `if (!role.includes('admin'))`
+    → admin 跳过全部过滤，所有菜单可见（包括 `permission: []` 的课程管理三条）
 
 ## 静态检查（2026-11-19 新增，无需部署）
 
