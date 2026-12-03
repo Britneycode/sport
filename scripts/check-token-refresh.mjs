@@ -151,6 +151,24 @@ await check('方法本身抛错时不伪造返回值（错误照常抛给框架�
   assert(threw, '未登录时应当抛错');
 });
 
+// 上面那条只测了 _before 抛错 —— 那条路根本不经过 _after，所以拦不住
+// 「_after 把方法的异常吞成 null」这个 bug（2026-12-03 真机上踩到：
+// saveWeeklyGoal(999) / logLesson 全部静默返回 null，错误码和文案全丢）。
+await check('_after 收到 error 时必须抛出，不能吞成 null', () => {
+  const obj = loadObject({ refreshedToken: 'NEW-TOKEN-123' });
+  const ctx = Object.create(obj);
+  ctx.response = {};
+  const err = { errCode: 'SPORT_GOAL_INVALID', errMsg: '每周目标必须是 1 到 14 之间的整数' };
+  let caught = null;
+  try {
+    obj._after.call(ctx, err, null);
+  } catch (e) {
+    caught = e;
+  }
+  assert(caught, '_after 把异常吞掉了（返回了 undefined），客户端会当成成功但没数据');
+  assert(caught.errCode === 'SPORT_GOAL_INVALID', `抛出的错误码不对：${caught && caught.errCode}`);
+});
+
 console.log('sport-user token 续期自检：');
 for (const r of results) {
   console.log(`  ${r.ok ? '✓' : '✗'} ${r.name}`);

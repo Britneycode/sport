@@ -355,7 +355,10 @@ module.exports = {
 		await ensureUser(this)
 	},
 	_after: function (error, result) {
-		if (error) return
+		// 出错时必须 throw 出去，不能 return —— return 会把异常吞成 null，
+		// 客户端拿到的是一次「成功但没数据」的调用，错误码和文案全丢。
+		// 官方 uni-id-co 的 _after 也是这个写法。
+		if (error) throw error
 		return Object.assign(this.response || {}, result || {})
 	},
 
