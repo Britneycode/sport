@@ -16,6 +16,7 @@ const CHECKS = [
   { name: '个人中心显示名判断 + 页面接线', script: 'check-display-name.mjs' },
   { name: '训练动作视频链路', script: 'check-lesson-video.mjs' },
   { name: '课程后台增强（记录页/重排/下拉）', script: 'check-course-admin.mjs' },
+  { name: '后台搜索/筛选条件安全', script: 'check-admin-query-safety.mjs' },
   { name: 'Vue script 段语法', script: 'check-vue.mjs' },
 ];
 

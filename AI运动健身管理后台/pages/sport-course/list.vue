@@ -80,7 +80,7 @@
 </template>
 
 <script>
-  import { enumConverter, filterToWhere, COURSE_LIST_FIELDS } from '../../js_sdk/validator/sport-course.js';
+  import { enumConverter, filterToWhere, escapeRegExp, COURSE_LIST_FIELDS } from '../../js_sdk/validator/sport-course.js';
 
   const db = uniCloud.database()
 
@@ -103,7 +103,7 @@
         collectionList: "sport-course",
         courseFields: COURSE_LIST_FIELDS,
         query: '',
-        where: '',
+        where: {},
         orderby: dbOrderBy,
         orderByFieldName: "",
         selectedIndexs: [],
@@ -216,20 +216,39 @@
         this.exportExcelData = data
         this.resolveCoverUrls(data)
       },
+      // 关键词条件：对象式 where（RegExp 由 clientDB 拼），不拼表达式字符串。
+      // 用户在搜索框输入 "(" 不会再把整条搜索搞崩。
       getWhere() {
         const query = this.query.trim()
         if (!query) {
-          return ''
+          return null
         }
-        const queryRe = new RegExp(query, 'i')
-        return dbSearchFields.map(name => queryRe + '.test(' + name + ')').join(' || ')
+        const re = new RegExp(escapeRegExp(query), 'i')
+        // 与 sport-records 页保持同一种写法：db.command.or([...])
+        return db.command.or(dbSearchFields.map(name => ({ [name]: re })))
       },
-      search() {
-        const newWhere = this.getWhere()
-        this.where = newWhere
+      // 搜索与列筛选合并成同一份 where，避免互相覆盖
+      // （原来 search() 赋字符串、filterChange() 赋对象，筛完再搜筛选就丢了）
+      applyWhere() {
+        const filterWhere = filterToWhere(this._filter || {}, db.command) || {}
+        const keywordWhere = this.getWhere() // db.command.or(...) 或 null
+        const hasFilter = Object.keys(filterWhere).length > 0
+        if (!hasFilter && !keywordWhere) {
+          this.where = {}
+        } else if (!hasFilter) {
+          this.where = keywordWhere
+        } else if (!keywordWhere) {
+          this.where = filterWhere
+        } else {
+          // 筛选项与关键词都要满足
+          this.where = db.command.and([filterWhere, keywordWhere])
+        }
         this.$nextTick(() => {
           this.loadData()
         })
+      },
+      search() {
+        this.applyWhere()
       },
       loadData(clear = true) {
         this.$refs.udb.loadData({ clear })
@@ -291,15 +310,7 @@
           type: e.filterType,
           value: e.filter
         }
-        let newWhere = filterToWhere(this._filter, db.command)
-        if (Object.keys(newWhere).length) {
-          this.where = newWhere
-        } else {
-          this.where = ''
-        }
-        this.$nextTick(() => {
-          this.$refs.udb.loadData()
-        })
+        this.applyWhere()
       }
     }
   }

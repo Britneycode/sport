@@ -181,6 +181,18 @@ const enumConverter = {
   }
 }
 
+// 把用户输入里的正则元字符转义掉。
+// 不转义时：搜「深蹲(进阶)」会抛 Invalid regular expression: Unterminated group，
+// 搜索按钮点了没反应（错误在表单校验里被吞）。
+function escapeRegExp(text) {
+  const SPECIAL = ['.', '*', '+', '?', '^', '$', '{', '}', '(', ')', '|', '[', ']', String.fromCharCode(92)]
+  let out = ''
+  for (const ch of String(text)) {
+    out += SPECIAL.includes(ch) ? String.fromCharCode(92) + ch : ch
+  }
+  return out
+}
+
 function filterToWhere(filter, command) {
   let where = {}
   for (let field in filter) {
@@ -188,7 +200,9 @@ function filterToWhere(filter, command) {
     switch (type) {
       case "search":
         if (typeof value === 'string' && value.length) {
-          where[field] = new RegExp(value)
+          // 对象式 where：value 是 RegExp，由 clientDB 拼条件；
+          // 不要拼成 "new RegExp(...).test(field)" 字符串，那是表达式注入面。
+          where[field] = new RegExp(escapeRegExp(value), 'i')
         }
         break;
       case "select":
@@ -230,4 +244,4 @@ function filterToWhere(filter, command) {
 const COURSE_DETAIL_FIELDS = 'title,description,cover_images,detail_images,difficulty,status,duration,calories,class_time,location,teacher,category,capacity,enrolled,target_audience,contraindications,equipment,tags,teacher_avatar,teacher_intro,video_url,price,member_level,sort,view_count,favorite_count,lessons,created_at'
 const COURSE_LIST_FIELDS = 'title,description,cover_images,difficulty,status,duration,calories,capacity,class_time,location,teacher,category,price,member_level,sort,created_at'
 
-export { validator, enumConverter, filterToWhere, COURSE_DETAIL_FIELDS, COURSE_LIST_FIELDS }
+export { validator, enumConverter, filterToWhere, escapeRegExp, COURSE_DETAIL_FIELDS, COURSE_LIST_FIELDS }
