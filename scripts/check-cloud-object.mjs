@@ -26,6 +26,10 @@ const loadObject = (rows) => {
   const calls = [];
   const makeChain = (collection) => {
     const chain = {
+      where(cond) {
+        calls.push({ op: 'where', collection, cond });
+        return chain;
+      },
       field(f) {
         calls.push({ op: 'field', collection, fields: f });
         return chain;
@@ -52,6 +56,12 @@ const loadObject = (rows) => {
   const sandbox = {
     uniCloud: {
       database: () => ({
+        command: {
+          // 记录成可辨认的标记，断言里就能看出「用了 nin 而不是 eq」
+          nin: (values) => ({ $nin: values }),
+          eq: (value) => ({ $eq: value }),
+          in: (values) => ({ $in: values }),
+        },
         collection: (name) => {
           calls.push({ op: 'collection', name });
           return makeChain(name);
@@ -109,24 +119,52 @@ const runChecks = async () => {
     assert(!m.calls.some((c) => c.op === 'get'), '非法 id 不该发起数据库查询');
   });
 
-  await check('getDetail 用 doc(id) 精确查，并带上 COURSE_FIELDS 白名单', async () => {
+  await check('getDetail 按 _id 精确查，并带上 COURSE_FIELDS 白名单', async () => {
     const m = loadObject([{ _id: 'c1' }]);
     await m.obj.getDetail('c1');
-    const doc = m.calls.find((c) => c.op === 'doc');
-    assert(doc && doc.id === 'c1', '没按 id 精确查询');
+    const where = m.calls.find((c) => c.op === 'where');
+    assert(where && where.cond && where.cond._id === 'c1', '没按 id 精确过滤');
     const field = m.calls.find((c) => c.op === 'field');
     assert(field, '没限制返回字段');
     assert(field.fields.lessons === true, '白名单缺 lessons');
     assert(field.fields.title === true, '白名单缺 title');
   });
 
-  await check('getList 仍按 created_at 升序且限制 100 条', async () => {
+  await check('getDetail 不返回草稿/已下架的课程', async () => {
+    const m = loadObject([]);
+    await m.obj.getDetail('c1');
+    const where = m.calls.find((c) => c.op === 'where');
+    const statusCond = where.cond.status;
+    assert(statusCond && statusCond.$nin, 'getDetail 没有按发布状态过滤（草稿/已下架能被 id 直接打开）');
+    assert(
+      statusCond.$nin.includes('草稿') && statusCond.$nin.includes('已下架'),
+      `状态过滤值不对：${JSON.stringify(statusCond)}`,
+    );
+  });
+
+  await check('getList 只取已上架，按 sort 升序 + created_at 降序', async () => {
     const m = loadObject([]);
     await m.obj.getList();
-    const order = m.calls.find((c) => c.op === 'orderBy');
+    const where = m.calls.find((c) => c.op === 'where');
+    assert(where, 'getList 没有 where 条件（草稿/已下架会展示给用户）');
+    const statusCond = where.cond.status;
+    assert(statusCond && statusCond.$nin, 'getList 没用 status 过滤');
+    // 用 nin 而不是 eq：历史数据没有 status 字段，eq 会把它们全部藏起来
+    assert(
+      statusCond.$nin.includes('草稿') && statusCond.$nin.includes('已下架'),
+      `状态过滤值不对：${JSON.stringify(statusCond)}`,
+    );
+    const orders = m.calls.filter((c) => c.op === 'orderBy');
+    assert(orders.length >= 2, '排序链不完整');
+    assert(orders[0].field === 'sort' && orders[0].dir === 'asc', '没按 sort 升序');
+    assert(orders[1].field === 'created_at' && orders[1].dir === 'desc', '同权重没按创建时间降序');
+  });
+
+  await check('getList 的条数上限不会卡在 100', async () => {
+    const m = loadObject([]);
+    await m.obj.getList();
     const limit = m.calls.find((c) => c.op === 'limit');
-    assert(order && order.field === 'created_at' && order.dir === 'asc', '排序不对');
-    assert(limit && limit.limit === 100, 'limit 不对');
+    assert(limit && limit.limit >= 200, `limit 太小：${limit && limit.limit}`);
   });
 
   return results;
