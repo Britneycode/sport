@@ -319,10 +319,17 @@ async function getFavoriteCourses(uid) {
 
 module.exports = {
 	_before: async function () {
+		// ensureUser 会把 checkToken 顺带签发的新 token 暂存在这里，
+		// 由 _after 合并进返回值 —— 客户端 SDK 据此更新本地 token。
+		this.response = {}
 		this.uniId = uniIdCommon.createInstance({
 			clientInfo: this.getClientInfo()
 		})
 		await ensureUser(this)
+	},
+	_after: function (error, result) {
+		if (error) return
+		return Object.assign(this.response || {}, result || {})
 	},
 
 	/**
