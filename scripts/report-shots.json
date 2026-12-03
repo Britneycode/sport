@@ -1,0 +1,62 @@
+[
+  {
+    "path": ".tmp-automator/shots-admin/admin-01-category-list.png",
+    "caption": "图 7-1  管理后台「课程管理 → 课程分类」菜单与分类管理列表（含关联课程数统计）",
+    "widthInches": 5.4
+  },
+  {
+    "path": ".tmp-automator/shots-admin/admin-02-category-modal.png",
+    "caption": "图 7-2  课程分类「新增分类」弹窗表单（支持名称同名查重、排序权重与说明）",
+    "widthInches": 5.4
+  },
+  {
+    "path": ".tmp-automator/shots-admin/admin-03-category-delete-confirm.png",
+    "caption": "图 7-3  课程分类删除前保护提示（实时统计并提示该分类下关联的课程数量）",
+    "widthInches": 5.4
+  },
+  {
+    "path": ".tmp-automator/shots-admin/admin-04-course-list.png",
+    "caption": "图 7-4  管理后台「课程管理 → 课程列表」页面（动态分类筛选与封面图临时链接回显）",
+    "widthInches": 5.4
+  },
+  {
+    "path": ".tmp-automator/shots-admin/admin-05-course-form-category.png",
+    "caption": "图 7-5  课程编辑表单「基础信息」（课程分类选项动态读取自 sport-category 表）",
+    "widthInches": 5.4
+  },
+  {
+    "path": ".tmp-automator/shots-admin/admin-06-course-form-lessons.png",
+    "caption": "图 7-6  课程编辑表单「训练动作」卡片（支持动态增删动作名称、秒级时长与动作图片）",
+    "widthInches": 5.4
+  },
+  {
+    "path": ".tmp-automator/shots-v2/01-login.png",
+    "caption": "图 7-7  小程序微信免密登录页（uni-id-pages 一键登录）",
+    "widthInches": 2.4
+  },
+  {
+    "path": ".tmp-automator/shots-v2/03-home.png",
+    "caption": "图 7-8  小程序首页（uniCloud 云端数据：精选课程卡片）",
+    "widthInches": 2.4
+  },
+  {
+    "path": ".tmp-automator/shots-v2/04-courses.png",
+    "caption": "图 7-9  小程序课程库（分类筛选条动态读取 sport-category 表）",
+    "widthInches": 2.4
+  },
+  {
+    "path": ".tmp-automator/shots-v2/05-course-detail.png",
+    "caption": "图 7-10  小程序课程详情页（瑜伽速成；未配置 lessons 时按时长生成 3 个阶段兜底展示）",
+    "widthInches": 2.4
+  },
+  {
+    "path": ".tmp-automator/shots-v3/06-profile.png",
+    "caption": "图 7-11  小程序个人中心页（已登录无昵称显示「微信用户」与设置昵称引导，右上角编辑按钮避让微信胶囊）",
+    "widthInches": 2.4
+  },
+  {
+    "path": ".tmp-automator/shots-v3/08-records.png",
+    "caption": "图 7-12  小程序训练记录页（打卡日历与月度统计）",
+    "widthInches": 2.4
+  }
+]
