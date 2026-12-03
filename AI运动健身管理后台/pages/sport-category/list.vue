@@ -191,6 +191,20 @@ const submitForm = async () => {
   }
 };
 
+// 删除后把剩下的分类按当前顺序重排成 1,2,3…，否则会出现断号（删了 5，「拉伸」还停在 6）
+const resequence = async () => {
+  const res = await db.collection('sport-category').orderBy('sort asc, created_at asc').limit(200).get();
+  const rows = res.result.data || [];
+  const tasks = [];
+  rows.forEach((row, index) => {
+    const next = index + 1;
+    if (Number(row.sort) !== next) {
+      tasks.push(db.collection('sport-category').doc(row._id).update({ sort: next }));
+    }
+  });
+  if (tasks.length) await Promise.all(tasks);
+};
+
 const confirmDelete = (item) => {
   const count = courseCountMap.value[item.name];
   const content =
@@ -204,6 +218,7 @@ const confirmDelete = (item) => {
       if (!res.confirm) return;
       try {
         await db.collection('sport-category').doc(item._id).remove();
+        await resequence();
         uni.showToast({ title: '删除成功' });
         loadData();
       } catch (err) {

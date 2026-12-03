@@ -13,8 +13,13 @@
           <text class="form-tip">展示在课程列表与移动端详情页</text>
         </uni-forms-item>
         <uni-forms-item name="category" label="课程分类">
-          <uni-data-checkbox v-model="formData.category" :localdata="categoryOptions" />
-          <text class="form-tip">用于课程库分类筛选，分类列表在「课程管理 - 课程分类」中维护</text>
+          <uni-data-select
+            v-model="formData.category"
+            :localdata="categoryOptions"
+            :clear="true"
+            placeholder="请选择课程分类"
+          />
+          <text class="form-tip">分类列表在「课程分类」菜单中维护，数据库改动后自动生效</text>
         </uni-forms-item>
         <uni-forms-item name="difficulty" label="课程难度">
           <uni-data-checkbox v-model="formData.difficulty" :localdata="difficultyOptions" />
@@ -183,6 +188,30 @@
                 </view>
               </uni-file-picker>
             </uni-forms-item>
+            <uni-forms-item :name="'lessons.' + index + '.video'" label="演示视频">
+              <view class="video-picker-block">
+                <uni-file-picker
+                  v-model="lesson.video"
+                  file-mediatype="video"
+                  mode="grid"
+                  return-type="array"
+                  :limit="1"
+                  @select="onSelectVideo"
+                  @fail="onUploadVideoFail"
+                >
+                  <view class="upload-trigger">
+                    <text class="upload-plus">＋</text>
+                    <text class="upload-text">上传视频</text>
+                  </view>
+                </uni-file-picker>
+                <!-- uni-file-picker 的 video 类型只显示文件名、不能预览，这里自己渲染播放器 -->
+                <view v-if="videoPreviewUrl(lesson)" class="video-preview">
+                  <video class="video-preview-player" :src="videoPreviewUrl(lesson)" controls />
+                  <text class="video-preview-name">{{ videoName(lesson) }}</text>
+                </view>
+                <text class="form-tip">选填，mp4 格式建议不超过 50MB；上传完成后可直接在此预览，小程序课程详情页可播放</text>
+              </view>
+            </uni-forms-item>
           </view>
           <button class="uni-button lesson-del" size="mini" type="warn" @click="removeLesson(index)">删除</button>
         </view>
@@ -316,8 +345,16 @@
     const oversize = (e.tempFiles || []).filter((file) => (file.size || 0) > 5 * 1024 * 1024);
     if (oversize.length) showTip('单张图片建议不超过 5MB');
   };
+  // ---------- 视频链路（训练动作演示视频） ----------
+  const onSelectVideo = (e) => {
+    const oversize = (e.tempFiles || []).filter((file) => (file.size || 0) > 50 * 1024 * 1024);
+    if (oversize.length) showTip('单个视频建议不超过 50MB');
+  };
   const onUploadFail = () => {
     uni.showModal({ content: '图片上传失败，请检查网络或压缩后重试', showCancel: false });
+  };
+  const onUploadVideoFail = () => {
+    uni.showModal({ content: '视频上传失败，请检查网络或换较小文件重试', showCancel: false });
   };
 
   // ---------- 草稿 ----------
@@ -329,6 +366,13 @@
     ['cover_images', 'detail_images', 'teacher_avatar'].forEach((key) => {
       data[key] = (data[key] || []).filter((file) => !isUploading(file));
     });
+    if (Array.isArray(data.lessons)) {
+      data.lessons = data.lessons.map((lesson) => ({
+        ...lesson,
+        image: normalizeLessonMedia(lesson.image).filter((file) => !isUploading(file)),
+        video: normalizeLessonMedia(lesson.video).filter((file) => !isUploading(file)),
+      }));
+    }
     return data;
   };
 
@@ -394,7 +438,8 @@
     const lessons = (Array.isArray(merged.lessons) ? merged.lessons : []).map((lesson) => ({
       name: lesson.name || '',
       duration: lesson.duration ?? null,
-      image: normalizeLessonImage(lesson.image),
+      image: normalizeLessonMedia(lesson.image),
+      video: normalizeLessonMedia(lesson.video),
     }));
     formData.value = {
       ...merged,
@@ -415,15 +460,67 @@
     ignoreDraft();
   };
 
-  // 训练动作图片在库里统一存 {url, fileID} 对象；兼容旧的 url 字符串
-  const normalizeLessonImage = (image) => {
-    if (!image) return [];
-    if (typeof image === 'string') return [{ url: image }];
-    return Array.isArray(image) ? image : [image];
+  // 训练动作的图片/视频在库里统一存 {url, fileID} 对象；兼容旧的 url 字符串
+  const normalizeLessonMedia = (media) => {
+    if (!media) return [];
+    if (typeof media === 'string') return [{ url: media }];
+    return Array.isArray(media) ? media : [media];
+  };
+
+  // ---------- 训练动作视频预览 ----------
+  // uni-file-picker 的 video 类型只渲染文件名、点了没反应，
+  // PDF 要求「上传后能预览」，所以自己用 <video> 播。
+  // cloud:// fileID 必须换成临时 https 地址，浏览器才播得了。
+  const videoUrlMap = ref({});
+
+  const firstMedia = (media) => normalizeLessonMedia(media)[0] || null;
+
+  const resolveVideoUrls = async () => {
+    const fileIds = [];
+    for (const lesson of formData.value.lessons || []) {
+      const v = firstMedia(lesson.video);
+      const id = v && v.fileID;
+      if (typeof id === 'string' && id.startsWith('cloud://') && !videoUrlMap.value[id]) {
+        fileIds.push(id);
+      }
+    }
+    if (!fileIds.length) return;
+    try {
+      const res = await uniCloud.getTempFileURL({ fileList: [...new Set(fileIds)] });
+      const next = { ...videoUrlMap.value };
+      for (const file of res.fileList || []) {
+        if (file && file.fileID && file.tempFileURL) next[file.fileID] = file.tempFileURL;
+      }
+      videoUrlMap.value = next;
+    } catch (e) {
+      // 拿不到临时地址时退回用原 url，至少不会白屏
+    }
+  };
+
+  // 上传完成 / 回填 / 复制课程后都会改 lessons，统一在这里补地址
+  watch(
+    () => (formData.value.lessons || []).map((l) => firstMedia(l.video)?.fileID || '').join('|'),
+    () => {
+      resolveVideoUrls();
+    },
+  );
+
+  const videoPreviewUrl = (lesson) => {
+    const v = firstMedia(lesson && lesson.video);
+    if (!v) return '';
+    if (v.fileID && videoUrlMap.value[v.fileID]) return videoUrlMap.value[v.fileID];
+    const raw = v.url || v.path || '';
+    // cloud:// 还没换到临时地址时不播；本地 blob/temp 和 http 可以直接播
+    return /^cloud:\/\//.test(raw) ? '' : raw;
+  };
+
+  const videoName = (lesson) => {
+    const v = firstMedia(lesson && lesson.video);
+    return (v && (v.name || v.url || '')) || '';
   };
 
   const addLesson = () => {
-    formData.value.lessons.push({ name: '', duration: null, image: [] });
+    formData.value.lessons.push({ name: '', duration: null, image: [], video: [] });
   };
 
   const removeLesson = (index) => {
@@ -434,18 +531,34 @@
     const out = [];
     (formData.value.lessons || []).forEach((lesson, index) => {
       const name = (lesson.name || '').trim();
-      if (!name) return;
+      const hasDuration = lesson.duration !== null && lesson.duration !== '' && lesson.duration !== undefined;
+      const images = normalizeLessonMedia(lesson.image);
+      const videos = normalizeLessonMedia(lesson.video);
+      if (!name) {
+        if (hasDuration || images.length > 0 || videos.length > 0) {
+          errors.push(`第 ${index + 1} 个动作请填写动作名称`);
+        }
+        return;
+      }
       const duration = Number(lesson.duration);
       if (!Number.isInteger(duration) || duration < 1) {
         errors.push(`第 ${index + 1} 个动作「${name}」的时长需为不小于 1 的整数（秒）`);
         return;
       }
-      const images = normalizeLessonImage(lesson.image);
       if (images.some(isUploading)) {
         errors.push(`第 ${index + 1} 个动作「${name}」的图片仍在上传`);
         return;
       }
-      out.push({ name, duration, image: normalizeFiles(images)[0] || null });
+      if (videos.some(isUploading)) {
+        errors.push(`第 ${index + 1} 个动作「${name}」的视频仍在上传`);
+        return;
+      }
+      const item = { name, duration };
+      const normalized = normalizeFiles(images)[0];
+      if (normalized) item.image = normalized;
+      const normalizedVideo = normalizeFiles(videos)[0];
+      if (normalizedVideo) item.video = normalizedVideo;
+      out.push(item);
     });
     return out;
   };
@@ -631,6 +744,30 @@
   .lesson-fields {
     flex: 1;
     min-width: 0;
+  }
+
+  .video-picker-block {
+    width: 100%;
+  }
+
+  /* 自己渲染的视频预览：uni-file-picker 的 video 分支不带预览能力 */
+  .video-preview {
+    margin-top: 8px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .video-preview-player {
+    width: 240px;
+    height: 135px;
+    border-radius: 6px;
+    background: #000;
+    flex-shrink: 0;
+  }
+  .video-preview-name {
+    font-size: 12px;
+    color: #8a8f99;
+    word-break: break-all;
   }
 
   .lesson-del {
