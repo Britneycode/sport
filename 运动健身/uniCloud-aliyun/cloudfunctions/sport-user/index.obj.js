@@ -36,6 +36,17 @@ function trainMinutesOf(startedAt, now = Date.now()) {
 	return Math.min(MAX_TRAIN_MINUTES, Math.max(1, raw || 0))
 }
 
+// 单个动作的消耗：动作时长 / 课程总时长 * 课程总消耗。
+// 课程时长是分钟、动作时长是秒，先统一成秒；课程没填时长或消耗时按 0 处理，
+// 不能让除零算出 Infinity 再写进 int 字段（云端会直接拒写）。
+function lessonCaloriesOf(seconds, plannedMinutes, plannedCalories) {
+	const totalSeconds = Math.max(0, Number(plannedMinutes) || 0) * 60
+	const budget = Math.max(0, Number(plannedCalories) || 0)
+	const own = Math.max(0, Math.round(Number(seconds) || 0))
+	if (!totalSeconds || !budget || !own) return 0
+	return Math.max(0, Math.round((budget * own) / totalSeconds))
+}
+
 async function ensureUser(ctx) {
 	if (ctx.uid) return
 	const token = ctx.getUniIdToken()
@@ -561,12 +572,19 @@ module.exports = {
 			.limit(1)
 			.get()
 		const active = activeResult.data && activeResult.data[0]
+		const activeLogs = active && Array.isArray(active.lesson_logs) ? active.lesson_logs : []
 		return {
 			favorite: !!(favoriteResult.data && favoriteResult.data.length),
 			activeRecord: active ? {
 				id: active._id,
 				startedAt: toMillis(active.started_at),
-				time: formatRecordTime(active.started_at)
+				time: formatRecordTime(active.started_at),
+				// 训练中被切走再回来，已看过的动作要显示出来，否则进度看起来全丢了
+				lessonCalories: activeLogs.reduce((map, item) => {
+					if (!item || item.index === undefined) return map
+					map[String(item.index)] = Number(item.calories) || 0
+					return map
+				}, {})
 			} : null
 		}
 	},
@@ -670,7 +688,40 @@ module.exports = {
 	},
 
 	/**
-	 * 结束训练，按实际时长与课程消耗比例落库，并生成消息
+	 * 看完一个动作视频后记一条，返回该动作消耗与累计消耗。
+	 * 时长取课程里配置的动作时长（不接受客户端传值：那是能被改的），
+	 * 同一动作重复计数只保留一条 —— 回看不应该多算卡路里。
+	 */
+	async logLesson(recordId, index) {
+		const uid = this.uid
+		if (!recordId) fail('缺少训练记录参数', 'SPORT_RECORD_REQUIRED')
+		const position = Number(index)
+		if (!Number.isInteger(position) || position < 0) fail('动作序号不正确', 'SPORT_LESSON_INVALID')
+
+		const result = await db.collection(COLLECTIONS.records).doc(recordId).get()
+		const record = result.data && result.data[0]
+		if (!record || record.user_id !== uid) fail('未找到该训练记录', 'SPORT_RECORD_NOT_FOUND')
+		if (record.status !== 'in_progress') fail('该训练已结束，不能再记录动作', 'SPORT_RECORD_COMPLETED')
+
+		const course = await getCourse(record.course_id)
+		const lessons = Array.isArray(course.lessons) ? course.lessons.filter(item => item && item.name) : []
+		const lesson = lessons[position]
+		if (!lesson) fail('未找到该动作', 'SPORT_LESSON_NOT_FOUND')
+
+		const seconds = Math.max(0, Math.round(Number(lesson.duration) || 0))
+		const calories = lessonCaloriesOf(seconds, record.planned_duration, record.planned_calories)
+		const logs = (Array.isArray(record.lesson_logs) ? record.lesson_logs : [])
+			.filter(item => Number(item.index) !== position)
+			.concat([{ index: position, name: lesson.name, seconds, calories }])
+			.sort((a, b) => Number(a.index) - Number(b.index))
+
+		await db.collection(COLLECTIONS.records).doc(recordId).update({ lesson_logs: logs })
+		const total = logs.reduce((sum, item) => sum + (Number(item.calories) || 0), 0)
+		return { lesson: logs.find(item => Number(item.index) === position), lessonCount: logs.length, calories: total }
+	},
+
+	/**
+	 * 结束训练：时长按真实时间，消耗按看过的动作累加（PDF 口径），并生成消息
 	 */
 	async finishTraining(recordId) {
 		const uid = this.uid
@@ -687,7 +738,12 @@ module.exports = {
 		const elapsedMinutes = trainMinutesOf(record.started_at, now)
 		const plannedDuration = Math.max(1, Number(record.planned_duration) || 1)
 		const plannedCalories = Math.max(0, Number(record.planned_calories) || 0)
-		const calories = Math.max(1, Math.round(plannedCalories * elapsedMinutes / plannedDuration))
+		const lessonLogs = (Array.isArray(record.lesson_logs) ? record.lesson_logs : [])
+			.filter(item => item && item.name)
+		// 看过动作就按动作汇总；没看视频的课程（未配 lessons）退回按时长比例估算
+		const calories = lessonLogs.length
+			? lessonLogs.reduce((sum, item) => sum + (Number(item.calories) || 0), 0)
+			: Math.max(1, Math.round(plannedCalories * elapsedMinutes / plannedDuration))
 
 		await db.collection(COLLECTIONS.records).doc(recordId).update({
 			status: 'completed',

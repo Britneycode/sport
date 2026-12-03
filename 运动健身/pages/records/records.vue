@@ -108,6 +108,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
+import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -128,7 +129,7 @@ const calendar = ref({
   doneDates: [],
   checked: false
 })
-const stats = ref({
+const EMPTY_STATS = {
   monthCount: 0,
   monthMinutes: 0,
   monthCalories: 0,
@@ -137,8 +138,11 @@ const stats = ref({
   monthGoal: 0,
   longestStreak: 0,
   weeklyCompleted: 0
-})
-const records = ref([])
+}
+// 先用上次的结果占位，避免切回页面时先闪 0 再跳成真实数字
+const cached = readStatsCache('records', store.userInfo?._id) || {}
+const stats = ref({ ...EMPTY_STATS, ...cached })
+const records = ref(cached.recent || [])
 const checkinPending = ref(false)
 
 const ringBackground = computed(() => {
@@ -149,7 +153,12 @@ const ringBackground = computed(() => {
 const formatNumber = (value) => Number(value || 0).toLocaleString('zh-CN')
 
 const loadRecords = async () => {
-  if (!store.userInfo?._id) return
+  const uid = store.userInfo?._id
+  if (!uid) {
+    stats.value = { ...EMPTY_STATS }
+    records.value = []
+    return
+  }
   try {
     const data = await userApi.getRecords()
     calendar.value = {
@@ -172,6 +181,8 @@ const loadRecords = async () => {
       weeklyCompleted: data.weeklyCompleted
     }
     records.value = data.recent || []
+    // 连 recent 一起存：切回页面时列表也不用从空再长出来
+    writeStatsCache('records', uid, { ...stats.value, recent: records.value })
   } catch (e) {
     console.error('[sport-user] getRecords failed', e)
     uni.showToast({ title: e.errMsg || '训练记录加载失败', icon: 'none' })

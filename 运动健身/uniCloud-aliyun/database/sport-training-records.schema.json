@@ -71,6 +71,35 @@
 			"title": "课程计划千卡",
 			"minimum": 0
 		},
+		"lesson_logs": {
+			"bsonType": "array",
+			"title": "动作完成明细",
+			"description": "每看完一个动作视频记一条；该动作消耗 = 动作时长 / 课程总时长 * 课程消耗千卡",
+			"items": {
+				"bsonType": "object",
+				"properties": {
+					"index": {
+						"bsonType": "int",
+						"title": "动作序号",
+						"minimum": 0
+					},
+					"name": {
+						"bsonType": "string",
+						"title": "动作名称"
+					},
+					"seconds": {
+						"bsonType": "int",
+						"title": "动作时长（秒）",
+						"minimum": 0
+					},
+					"calories": {
+						"bsonType": "int",
+						"title": "该动作消耗千卡",
+						"minimum": 0
+					}
+				}
+			}
+		},
 		"created_at": {
 			"bsonType": "timestamp",
 			"title": "记录创建时间"

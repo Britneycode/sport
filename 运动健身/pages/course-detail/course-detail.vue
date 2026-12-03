@@ -65,16 +65,20 @@
             v-for="(phase, idx) in phases"
             :key="phase.id"
             class="lesson-row"
-            :class="{ active: idx === 0, playable: !!phase.video && trainingActive, locked: !!phase.video && !trainingActive }"
-            @click="onPlayLesson(phase)"
+            :class="{ active: idx === 0, playable: !!phase.video && trainingActive, locked: !!phase.video && !trainingActive, done: lessonDone(idx) }"
+            @click="onPlayLesson(phase, idx)"
           >
             <image v-if="phase.image" class="lesson-thumb" :src="phase.image" mode="aspectFill" />
             <view v-else class="lesson-index">{{ phase.id }}</view>
             <view class="lesson-info">
               <view class="title-md">{{ phase.name }}</view>
-              <view class="meta">{{ phase.time }}</view>
+              <view class="meta">
+                {{ phase.time }}
+                <text v-if="lessonDone(idx) && lessonCaloriesMap[idx]" class="lesson-burn">· 已消耗 {{ lessonCaloriesMap[idx] }} 千卡</text>
+              </view>
             </view>
-            <image v-if="phase.video && trainingActive" class="icon-play-small" src="/static/icons/play-blue.png" />
+            <image v-if="lessonDone(idx)" class="icon-play-small" src="/static/icons/check-green.png" />
+            <image v-else-if="phase.video && trainingActive" class="icon-play-small" src="/static/icons/play-blue.png" />
             <image v-else class="icon-play-small" src="/static/icons/play-small-muted.png" />
           </view>
         </view>
@@ -99,6 +103,11 @@
 
     <!-- 底部固定操作栏 -->
     <view class="detail-bottom">
+      <!-- 训练中显示本场已累计的消耗（每看完一个动作视频就加一份） -->
+      <view v-if="activeRecord" class="training-progress">
+        <text>已看 {{ doneCount }}/{{ phases.length }} 个动作</text>
+        <text class="training-burn">约 {{ burnedCalories }} 千卡</text>
+      </view>
       <view
         class="btn-primary start-btn"
         :class="{ started: !!activeRecord, pending: trainingPending }"
@@ -125,6 +134,7 @@
           :show-play-btn="true"
           :controls="true"
           @error="onVideoError"
+          @ended="onLessonEnded"
         />
       </view>
     </view>
@@ -169,6 +179,14 @@ const trainingLabel = computed(() => activeRecord.value ? '结束并保存' : '�
 const trainingActive = computed(() => !!activeRecord.value)
 const playingVideo = ref('')
 const playingName = ref('')
+const playingIndex = ref(-1)
+// 训练中已看完的动作：{ 序号: 该动作消耗千卡 }。序号是 phases 里的下标。
+const lessonCaloriesMap = ref({})
+const doneCount = computed(() => Object.keys(lessonCaloriesMap.value).length)
+const burnedCalories = computed(() =>
+  Object.values(lessonCaloriesMap.value).reduce((sum, item) => sum + (Number(item) || 0), 0)
+)
+const lessonDone = (idx) => Object.prototype.hasOwnProperty.call(lessonCaloriesMap.value, String(idx))
 
 const mapCourse = (item) => ({
   id: item._id,
@@ -202,6 +220,7 @@ const loadCourseState = async () => {
     const state = await userApi.getCourseState(course.value.id)
     isFav.value = !!state.favorite
     activeRecord.value = state.activeRecord || null
+    lessonCaloriesMap.value = state.activeRecord?.lessonCalories || {}
   } catch (e) {
     console.error('[sport-user] getCourseState failed', e)
   }
@@ -323,7 +342,7 @@ const lessonVideoUrl = (video) => {
   return (key && lessonUrlMap.value[key]) || video.url || video.path || ''
 }
 
-const onPlayLesson = (phase) => {
+const onPlayLesson = (phase, index) => {
   if (!phase || !phase.video) {
     uni.showToast({ title: '该动作暂无演示视频', icon: 'none' })
     return
@@ -334,6 +353,7 @@ const onPlayLesson = (phase) => {
   }
   playingName.value = phase.name || '动作演示'
   playingVideo.value = phase.video
+  playingIndex.value = typeof index === 'number' ? index : -1
   // 原生 video 动态插入时 autoplay 不一定生效，主动 play 一次
   setTimeout(() => {
     try {
@@ -344,6 +364,24 @@ const onPlayLesson = (phase) => {
 const closeLessonVideo = () => {
   playingVideo.value = ''
   playingName.value = ''
+  playingIndex.value = -1
+}
+
+// 视频播完才算看完了这个动作：按动作时长折算消耗，累加到本场训练
+const onLessonEnded = async () => {
+  const index = playingIndex.value
+  if (index < 0 || !activeRecord.value?.id) return
+  if (lessonDone(index)) return
+  try {
+    const data = await userApi.logLesson(activeRecord.value.id, index)
+    lessonCaloriesMap.value = {
+      ...lessonCaloriesMap.value,
+      [String(index)]: Number(data?.lesson?.calories) || 0
+    }
+  } catch (e) {
+    // 记录失败不打断训练，结束时云端会按已记下的动作重算
+    console.error('[sport-user] logLesson failed', e)
+  }
 }
 const onVideoError = () => {
   uni.showToast({ title: '视频加载失败，请稍后重试', icon: 'none' })
@@ -373,12 +411,14 @@ const onTraining = async () => {
     if (!activeRecord.value) {
       const { record } = await userApi.startTraining(course.value.id)
       activeRecord.value = record
-      uni.showToast({ title: '训练已开始，结束后再次点击保存', icon: 'none' })
+      lessonCaloriesMap.value = {}
+      uni.showToast({ title: '训练已开始，看完动作视频会自动计入消耗', icon: 'none' })
       return
     }
     const { record } = await userApi.finishTraining(activeRecord.value.id)
     activeRecord.value = null
-    uni.showToast({ title: `已保存 ${record.duration} 分钟训练`, icon: 'none' })
+    lessonCaloriesMap.value = {}
+    uni.showToast({ title: `已保存 ${record.duration} 分钟 · ${record.calories} 千卡`, icon: 'none' })
   } catch (e) {
     console.error('[sport-user] training failed', e)
     uni.showToast({ title: e.errMsg || '训练记录保存失败', icon: 'none' })
@@ -643,6 +683,30 @@ const goBack = () => {
 /* 未开始训练时视频入口置灰，但仍然可点（点了给提示） */
 .lesson-row.locked .icon-play-small {
   opacity: 0.45;
+}
+/* 看完的动作：整行点亮，右侧换成对勾 */
+.lesson-row.done .title-md {
+  color: var(--success);
+}
+.lesson-burn {
+  color: var(--success);
+  font-weight: 600;
+}
+
+/* 训练中的累计消耗 */
+.training-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4rpx;
+  margin-right: 24rpx;
+  font-size: 22rpx;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.training-burn {
+  color: var(--orange);
+  font-size: 26rpx;
+  font-weight: 700;
 }
 
 /* 动作演示视频弹层 */

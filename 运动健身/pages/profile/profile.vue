@@ -180,6 +180,7 @@ import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store, mutations } from '@/uni_modules/uni-id-pages/common/store.js'
 import { displayNameOf } from '@/common/display-name.js'
+import { readStatsCache, writeStatsCache, clearStatsCache } from '@/common/stats-cache.js'
 
 const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -210,7 +211,8 @@ const createEmptySummary = () => ({
   unreadCount: 0,
   latestBody: null
 })
-const summary = ref(createEmptySummary())
+// 先用上次的结果占位，避免切回页面时等级/统计先闪 0 再跳成真实数字
+const summary = ref({ ...createEmptySummary(), ...(readStatsCache('profile', store.userInfo?._id) || {}) })
 const favoriteCourses = computed(() => summary.value.favoriteCourses || [])
 const weeklyGoal = computed(() => summary.value.weeklyGoal)
 const completedWeeklyTrainings = computed(() => summary.value.completedWeeklyTrainings)
@@ -265,6 +267,7 @@ const loadProfileState = async () => {
   try {
     const data = await userApi.getProfile()
     summary.value = { ...summary.value, ...data }
+    writeStatsCache('profile', store.userInfo._id, summary.value)
   } catch (e) {
     console.error('[sport-user] getProfile failed', e)
     uni.showToast({ title: e.errMsg || '个人数据加载失败', icon: 'none' })
@@ -473,6 +476,8 @@ const onLogout = () => {
       userInfo.value = {}
       avatarUrl.value = FALLBACK_AVATAR
       summary.value = createEmptySummary()
+      // 统计缓存按 uid 分开存，这里一并清掉，换号登录不会看到上一个人的数字
+      clearStatsCache()
     }
   })
 }

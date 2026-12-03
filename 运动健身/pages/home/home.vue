@@ -118,13 +118,14 @@
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
+import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
 const statusBarHeight = ref(20)
 const recommendCourses = ref([])
-const stats = ref({
+const EMPTY_STATS = {
   todayMinutes: 0,
   todayCalories: 0,
   todayTrend: '—',
@@ -137,7 +138,9 @@ const stats = ref({
   weekBars: [8, 8, 8, 8, 8, 8, 8],
   weekHighlight: -1,
   unreadCount: 0
-})
+}
+// 先用上次的结果占位，避免切回页面时先闪一排 0 再跳成真实数字
+const stats = ref({ ...EMPTY_STATS, ...(readStatsCache('home', store.userInfo?._id) || {}) })
 
 const loadRecommend = async () => {
   try {
@@ -159,10 +162,15 @@ const loadRecommend = async () => {
 }
 
 const loadStats = async () => {
-  if (!store.userInfo?._id) return
+  const uid = store.userInfo?._id
+  if (!uid) {
+    stats.value = { ...EMPTY_STATS }
+    return
+  }
   try {
     const data = await userApi.getHome()
     stats.value = { ...stats.value, ...data }
+    writeStatsCache('home', uid, stats.value)
   } catch (e) {
     console.error('[sport-user] getHome failed', e)
     uni.showToast({ title: e.errMsg || '首页数据加载失败', icon: 'none' })
