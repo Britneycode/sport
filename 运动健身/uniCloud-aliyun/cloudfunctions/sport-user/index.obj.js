@@ -713,7 +713,10 @@ module.exports = {
 		const goal = await getWeeklyGoal(uid)
 		const weekStart = startOfWeek(now)
 		const weeklyRecords = await getCompletedRecords(uid, weekStart, now + 1, 'asc')
-		if (weeklyRecords.length === goal.weeklyTarget) {
+		// 用 >= 而不是 ===：超过目标（练 6 次、目标 5 次）是最常见的情况，
+		// 严格相等会让「本周已达成」这条通知永远发不出去。
+		// 去重靠下面的 period_key 检查，这里放行不会重复推送。
+		if (weeklyRecords.length >= goal.weeklyTarget) {
 			const periodKey = dateKey(weekStart)
 			const existingGoalMessage = await db.collection(COLLECTIONS.messages)
 				.where({ user_id: uid, type: 'goal', period_key: periodKey })

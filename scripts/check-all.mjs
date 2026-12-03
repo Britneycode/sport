@@ -13,6 +13,7 @@ const CHECKS = [
   { name: 'sport-course 云对象行为', script: 'check-cloud-object.mjs' },
   { name: 'sport-user token 续期', script: 'check-token-refresh.mjs' },
   { name: '训练时长/消耗边界', script: 'check-training-limits.mjs' },
+  { name: '周目标达成消息触发', script: 'check-goal-message.mjs' },
   { name: '个人中心显示名判断 + 页面接线', script: 'check-display-name.mjs' },
   { name: '训练动作视频链路', script: 'check-lesson-video.mjs' },
   { name: '课程后台增强（记录页/重排/下拉）', script: 'check-course-admin.mjs' },
