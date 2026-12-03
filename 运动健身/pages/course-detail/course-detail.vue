@@ -6,7 +6,7 @@
       <view class="detail-shade"></view>
 
       <!-- 顶部操作按钮 -->
-      <view class="detail-actions" :style="{ top: (statusBarHeight + 16) + 'px' }">
+      <view class="detail-actions" :style="{ top: headerTop + 'px' }">
         <view class="glass-action" @click="goBack"><image class="icon" src="/static/icons/arrow-white.png" /></view>
         <view class="glass-action" :class="{ favorite: isFav }" @click="toggleFavorite">
           <image class="icon" src="/static/icons/heart-white.png" />
@@ -58,14 +58,15 @@
       <view class="detail-section card">
         <view class="section-title-row">
           <view class="title-lg">训练流程</view>
-          <view class="meta">共 {{ phases.length }} 个阶段</view>
+          <view class="meta">共 {{ phases.length }} 个{{ hasCustomLessons ? '动作' : '阶段' }}</view>
         </view>
         <view v-if="phases.length" class="lesson-list">
           <view
             v-for="(phase, idx) in phases"
             :key="phase.id"
             class="lesson-row"
-            :class="{ active: idx === 0 }"
+            :class="{ active: idx === 0, playable: !!phase.video && trainingActive, locked: !!phase.video && !trainingActive }"
+            @click="onPlayLesson(phase)"
           >
             <image v-if="phase.image" class="lesson-thumb" :src="phase.image" mode="aspectFill" />
             <view v-else class="lesson-index">{{ phase.id }}</view>
@@ -73,7 +74,8 @@
               <view class="title-md">{{ phase.name }}</view>
               <view class="meta">{{ phase.time }}</view>
             </view>
-            <image class="icon-play-small" src="/static/icons/play-small-muted.png" />
+            <image v-if="phase.video && trainingActive" class="icon-play-small" src="/static/icons/play-blue.png" />
+            <image v-else class="icon-play-small" src="/static/icons/play-small-muted.png" />
           </view>
         </view>
         <view v-else class="empty-copy">课程时长待补充</view>
@@ -106,6 +108,26 @@
         {{ trainingLabel }}
       </view>
     </view>
+
+    <!-- 动作演示视频播放弹层 -->
+    <view v-if="playingVideo" class="video-mask" @click="closeLessonVideo">
+      <view class="video-panel" @click.stop>
+        <view class="video-header">
+          <text class="video-title">{{ playingName }}</text>
+          <text class="video-close" @click="closeLessonVideo">✕</text>
+        </view>
+        <video
+          id="lesson-video"
+          class="lesson-video"
+          :src="playingVideo"
+          :autoplay="true"
+          :show-fullscreen-btn="true"
+          :show-play-btn="true"
+          :controls="true"
+          @error="onVideoError"
+        />
+      </view>
+    </view>
   </view>
 </template>
 
@@ -117,19 +139,36 @@ import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
-const statusBarHeight = ref(20)
+const headerTop = ref(60)
 onMounted(() => {
-  uni.getWindowInfo({ success: (res) => { statusBarHeight.value = res.statusBarHeight || 20 } })
+  let menuTop = 0
+  try {
+    if (typeof uni.getMenuButtonBoundingClientRect === 'function') {
+      const menu = uni.getMenuButtonBoundingClientRect()
+      if (menu && menu.bottom) menuTop = menu.bottom + 8
+    }
+  } catch (e) {}
+  uni.getWindowInfo({
+    success: (res) => {
+      if (!menuTop) headerTop.value = (res.statusBarHeight || 20) + 44
+    }
+  })
+  if (menuTop) headerTop.value = menuTop
 })
 
 const course = ref(null)
 const loadFailed = ref(false)
 const heroImage = ref(PLACEHOLDER_COVER)
+const lessonUrlMap = ref({})
 const isFav = ref(false)
 const activeRecord = ref(null)
 const favoritePending = ref(false)
 const trainingPending = ref(false)
 const trainingLabel = computed(() => activeRecord.value ? '结束并保存' : '开始训练')
+// 开始训练后才允许看动作视频（训练时长与消耗要靠这条记录算）
+const trainingActive = computed(() => !!activeRecord.value)
+const playingVideo = ref('')
+const playingName = ref('')
 
 const mapCourse = (item) => ({
   id: item._id,
@@ -168,6 +207,36 @@ const loadCourseState = async () => {
   }
 }
 
+const resolveLessonImageUrls = async (lessons) => {
+  const fileIds = []
+  const collect = (media) => {
+    const raw = Array.isArray(media) ? media[0] : media
+    if (!raw) return
+    if (typeof raw === 'string') {
+      if (raw.startsWith('cloud://')) fileIds.push(raw)
+    } else if (raw.fileID) {
+      fileIds.push(raw.fileID)
+    }
+  }
+  for (const lesson of lessons || []) {
+    collect(lesson?.image)
+    collect(lesson?.video)
+  }
+  const unique = [...new Set(fileIds)]
+  if (!unique.length) return
+  try {
+    const res = await uniCloud.getTempFileURL({ fileList: unique })
+    const next = { ...lessonUrlMap.value }
+    ;(res.fileList || []).forEach((file, index) => {
+      const id = file?.fileID || unique[index]
+      if (id && file?.tempFileURL) next[id] = file.tempFileURL
+    })
+    lessonUrlMap.value = next
+  } catch (e) {
+    console.error('[course-detail] getTempFileURL failed', e)
+  }
+}
+
 onLoad(async (options) => {
   const courseId = options?.id ? decodeURIComponent(options.id) : ''
   try {
@@ -183,7 +252,10 @@ onLoad(async (options) => {
     }
     course.value = mapCourse(selected)
     heroImage.value = course.value.image
-    await loadCourseState()
+    await Promise.all([
+      resolveLessonImageUrls(course.value.lessons),
+      loadCourseState()
+    ])
   } catch (e) {
     loadFailed.value = true
     console.error('[sport-course] getDetail failed', e)
@@ -206,6 +278,8 @@ const displaySubtitle = computed(() => {
   return text.length > 42 ? `${text.slice(0, 42)}…` : text
 })
 
+const hasCustomLessons = computed(() => Array.isArray(course.value?.lessons) && course.value.lessons.some((l) => l && l.name))
+
 const phases = computed(() => {
   const lessons = Array.isArray(course.value?.lessons) ? course.value.lessons.filter((l) => l && l.name) : []
   if (lessons.length) {
@@ -213,7 +287,8 @@ const phases = computed(() => {
       id: String(i + 1).padStart(2, '0'),
       name: l.name,
       time: `${l.duration || 0} 秒`,
-      image: lessonImageUrl(l.image)
+      image: lessonImageUrl(l.image),
+      video: lessonVideoUrl(l.video)
     }))
   }
   // 没配训练动作的课程退回按时长生成的三阶段流程
@@ -231,10 +306,47 @@ const phases = computed(() => {
 
 // 动作图片兼容云存储 fileID 与直链 url 两种存法
 const lessonImageUrl = (image) => {
-  if (!image) return ''
-  if (typeof image === 'string') return image
   if (Array.isArray(image)) image = image[0]
-  return image?.url || image?.path || ''
+  if (!image) return ''
+  const key = typeof image === 'string' ? image : image?.fileID
+  return (key && lessonUrlMap.value[key]) || (typeof image === 'string' ? image : (image?.url || image?.path || ''))
+}
+
+// 动作视频地址：fileID 换成临时 https，直链原样用；无视频返回空串
+const lessonVideoUrl = (video) => {
+  if (Array.isArray(video)) video = video[0]
+  if (!video) return ''
+  if (typeof video === 'string') {
+    return lessonUrlMap.value[video] || video
+  }
+  const key = video.fileID
+  return (key && lessonUrlMap.value[key]) || video.url || video.path || ''
+}
+
+const onPlayLesson = (phase) => {
+  if (!phase || !phase.video) {
+    uni.showToast({ title: '该动作暂无演示视频', icon: 'none' })
+    return
+  }
+  if (!trainingActive.value) {
+    uni.showToast({ title: '请先点击下方的开始训练按钮后才可以观看动作训练视频', icon: 'none', duration: 2500 })
+    return
+  }
+  playingName.value = phase.name || '动作演示'
+  playingVideo.value = phase.video
+  // 原生 video 动态插入时 autoplay 不一定生效，主动 play 一次
+  setTimeout(() => {
+    try {
+      uni.createVideoContext('lesson-video').play()
+    } catch (e) {}
+  }, 100)
+}
+const closeLessonVideo = () => {
+  playingVideo.value = ''
+  playingName.value = ''
+}
+const onVideoError = () => {
+  uni.showToast({ title: '视频加载失败，请稍后重试', icon: 'none' })
 }
 
 const toggleFavorite = async () => {
@@ -522,6 +634,61 @@ const goBack = () => {
 }
 .start-btn.pending {
   opacity: 0.7;
+}
+
+/* 可播放的动作行：给一点可点提示 */
+.lesson-row.playable:active {
+  background: var(--blue-soft);
+}
+/* 未开始训练时视频入口置灰，但仍然可点（点了给提示） */
+.lesson-row.locked .icon-play-small {
+  opacity: 0.45;
+}
+
+/* 动作演示视频弹层 */
+.video-mask {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 999;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32rpx;
+}
+.video-panel {
+  width: 100%;
+  background: #000;
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.video-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20rpx 24rpx;
+  background: rgba(255, 255, 255, 0.08);
+}
+.video-title {
+  flex: 1;
+  min-width: 0;
+  color: #fff;
+  font-size: 28rpx;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.video-close {
+  color: #fff;
+  font-size: 32rpx;
+  padding: 0 12rpx;
+}
+.lesson-video {
+  width: 100%;
+  height: 420rpx;
 }
 
 /* 全局 btn-primary 已在 App.vue 定义 */
