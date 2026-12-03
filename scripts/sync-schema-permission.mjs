@@ -30,20 +30,62 @@ const readSchema = (path) => {
   return { raw, doc: JSON.parse(stripComments(raw)) };
 };
 
+// 读权限按表分级：课程/分类是公开内容，其余表每行都属于某个用户。
+// 私有表如果用 read: true，任何拿到 appid 的客户端都能直接 get() 拉全站用户的
+// 体重体脂、训练记录、消息 —— 所以必须限定「本人 or admin」。
+// admin 分支不能省：后台就是用 clientDB 直连读这些表的，只写 doc.user_id 会让后台列表变空。
+const PUBLIC_TABLES = new Set(['sport-course', 'sport-category']);
+const readExprOf = (table) =>
+  PUBLIC_TABLES.has(table) ? true : `'admin' in auth.role || doc.user_id == auth.uid`;
+
 // 保留原文件的注释与缩进风格，只替换 permission 块
 const withAdminWrite = (raw, table) => {
   const perm = {
-    read: true,
+    read: readExprOf(table),
     create: `${ADMIN_ROLE} || 'CREATE_${table.toUpperCase().replace(/-/g, '_')}' in auth.permission`,
     update: `${ADMIN_ROLE} || 'UPDATE_${table.toUpperCase().replace(/-/g, '_')}' in auth.permission`,
     delete: `${ADMIN_ROLE} || 'DELETE_${table.toUpperCase().replace(/-/g, '_')}' in auth.permission`,
   };
-  const block = `\t"permission": {\n\t\t"read": true,\n\t\t"create": ${JSON.stringify(perm.create)},\n\t\t"update": ${JSON.stringify(perm.update)},\n\t\t"delete": ${JSON.stringify(perm.delete)}\n\t},`;
-  // 替换已有的 permission 块；没有就插到 required 之后
-  if (/"permission"\s*:\s*\{[\s\S]*?\n\t\},/.test(raw)) {
-    return raw.replace(/"permission"\s*:\s*\{[\s\S]*?\n\t\},/, block);
+  const readLiteral = perm.read === true ? 'true' : JSON.stringify(perm.read);
+
+  // 最小改写：不重建整个块，只在原文里就地替换四个值。
+  // 重建块会重排缩进 —— 每跑一次都会产生格式 diff，把真正的改动埋掉。
+  const keyValue = (key, value) =>
+    new RegExp(`("${key}"\\s*:\\s*)(?:"(?:[^"\\\\]|\\\\.)*"|true|false|[^,\\s\\}]+)`);
+
+  const setInBlock = (blockText, key, value) => {
+    const re = keyValue(key, value);
+    if (!re.test(blockText)) return blockText;
+    return blockText.replace(re, (_m, prefix) => `${prefix}${value}`);
+  };
+
+  const blockRe = /(^[ \t]*"permission"\s*:\s*\{)([\s\S]*?)(\n[ \t]*\},)/m;
+  const hit = raw.match(blockRe);
+  if (hit) {
+    let body = hit[2];
+    body = setInBlock(body, 'read', readLiteral);
+    body = setInBlock(body, 'create', JSON.stringify(perm.create));
+    body = setInBlock(body, 'update', JSON.stringify(perm.update));
+    body = setInBlock(body, 'delete', JSON.stringify(perm.delete));
+    return raw.replace(blockRe, () => `${hit[1]}${body}${hit[3]}`);
   }
-  return raw.replace(/(\t"required":\s*\[[^\]]*\],)/, `$1\n${block}`);
+
+  // 没有 permission 块：按 required 那行的缩进插入一个标准块
+  const reqRe = /^([ \t]*)"required":\s*\[[^\]]*\],/m;
+  const reqHit = raw.match(reqRe);
+  if (reqHit) {
+    const indent = reqHit[1];
+    const block = [
+      `${indent}"permission": {`,
+      `${indent}\t"read": ${readLiteral},`,
+      `${indent}\t"create": ${JSON.stringify(perm.create)},`,
+      `${indent}\t"update": ${JSON.stringify(perm.update)},`,
+      `${indent}\t"delete": ${JSON.stringify(perm.delete)}`,
+      `${indent}},`,
+    ].join('\n');
+    return raw.replace(reqRe, (line) => `${line}\n${block}`);
+  }
+  return raw;
 };
 
 // ---------- ① 恢复后台端 sport-course 的完整字段集 ----------
@@ -61,14 +103,16 @@ const restoreAdminCourse = () => {
     errors.push('取不到 git HEAD 里的 sport-course.schema.json，无法恢复完整字段集');
     return null;
   }
-  const { doc } = readSchema(target);
+  const { raw, doc } = readSchema(target);
   const originalDoc = JSON.parse(stripComments(original));
   const curFields = Object.keys(doc.properties || {});
   const origFields = Object.keys(originalDoc.properties || {});
   const missing = origFields.filter((f) => !curFields.includes(f));
   if (!missing.length) {
+    // 这里必须返回「当前工作树」，不能返回 git HEAD 的文本：
+    // 工作树可能比 HEAD 新（比如还没提交的 lessons.video），返回 HEAD 会把未提交的字段冲掉。
     console.log('  后台 sport-course 字段集已完整，无需恢复');
-    return original;
+    return raw;
   }
   console.log(`  后台 sport-course 缺 ${missing.length} 个字段，从 git HEAD 恢复`);
   if (!CHECK_ONLY) writeFileSync(target, original, 'utf8');

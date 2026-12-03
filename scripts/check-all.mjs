@@ -8,9 +8,12 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 
 const CHECKS = [
   { name: '两端 schema 一致 + 写权限 + 云对象白名单', script: 'check-schema-sync.mjs' },
+  { name: 'schema 同步不冲掉未提交字段', script: 'check-schema-sync-safety.mjs' },
   { name: '课程分类不写死', script: 'check-hardcode.mjs' },
   { name: 'sport-course 云对象行为', script: 'check-cloud-object.mjs' },
   { name: '个人中心显示名判断 + 页面接线', script: 'check-display-name.mjs' },
+  { name: '训练动作视频链路', script: 'check-lesson-video.mjs' },
+  { name: '课程后台增强（记录页/重排/下拉）', script: 'check-course-admin.mjs' },
   { name: 'Vue script 段语法', script: 'check-vue.mjs' },
 ];
 

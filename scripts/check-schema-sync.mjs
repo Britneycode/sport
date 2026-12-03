@@ -11,6 +11,9 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const MINI = join(ROOT, '运动健身', 'uniCloud-aliyun');
 const ADMIN = join(ROOT, 'AI运动健身管理后台', 'uniCloud-aliyun');
 
+// 公开可读的表（课程与分类是内容展示，不需要登录）。其余 sport-* 表按用户隔离。
+const PUBLIC_TABLES = new Set(['sport-course', 'sport-category']);
+
 const errors = [];
 
 // schema 文件带 // 与 /* */ 注释（uni-app 惯例），去注释后按 JSON 解析
@@ -74,6 +77,26 @@ for (const file of shared) {
             `  位置：${side === '后台端' ? 'AI运动健身管理后台' : '运动健身'}/uniCloud-aliyun/database/${file}`,
             '  后果：后台的新增/修改/删除会被云端拒绝（表单能填，提交失败）',
             `  修法：跑 node scripts/sync-schema-permission.mjs（两端一起改）`,
+          ].join('\n'),
+        );
+      }
+    }
+
+    // 读权限：只有课程/分类是公开内容，其余表每行都属于某个用户。
+    // read: true 等于不校验身份 —— 任何拿到 appid 的客户端都能拉全站用户的
+    // 体重体脂、训练记录、消息。必须限定「本人 or admin」。
+    const table = file.replace(/\.schema\.json$/, '');
+    if (!PUBLIC_TABLES.has(table)) {
+      const read = perm.read;
+      const scoped = typeof read === 'string' && /auth\.uid/.test(read);
+      if (read === true || !scoped) {
+        errors.push(
+          [
+            `${file} 的读权限没有限定到本人（${side}）`,
+            `  当前值：${JSON.stringify(read)}`,
+            `  位置：${side === '后台端' ? 'AI运动健身管理后台' : '运动健身'}/uniCloud-aliyun/database/${file}`,
+            '  后果：客户端直连可读全站用户的数据（体重/体脂/训练记录/消息）',
+            `  修法：跑 node scripts/sync-schema-permission.mjs（read 应为 'admin' in auth.role || doc.user_id == auth.uid）`,
           ].join('\n'),
         );
       }

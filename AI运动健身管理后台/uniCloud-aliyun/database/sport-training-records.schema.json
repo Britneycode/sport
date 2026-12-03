@@ -3,7 +3,7 @@
 	"bsonType": "object",
 	"required": ["user_id", "course_id", "course_title", "status", "started_at", "created_at"],
 		"permission": {
-		"read": true,
+		"read": "'admin' in auth.role || doc.user_id == auth.uid",
 		"create": "'admin' in auth.role || 'CREATE_SPORT_TRAINING_RECORDS' in auth.permission",
 		"update": "'admin' in auth.role || 'UPDATE_SPORT_TRAINING_RECORDS' in auth.permission",
 		"delete": "'admin' in auth.role || 'DELETE_SPORT_TRAINING_RECORDS' in auth.permission"
@@ -15,6 +15,16 @@
 		"user_id": {
 			"bsonType": "string",
 			"title": "用户ID"
+		},
+		"user_nickname": {
+			"bsonType": "string",
+			"title": "用户昵称",
+			"description": "快照保存，方便后台辨认是哪位用户"
+		},
+		"train_date": {
+			"bsonType": "timestamp",
+			"title": "训练日期",
+			"description": "归一化到当天零点的训练日期，便于按天统计与排序"
 		},
 		"course_id": {
 			"bsonType": "string",

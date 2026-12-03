@@ -2,8 +2,8 @@
 {
 	"bsonType": "object",
 	"required": ["user_id", "date", "created_at"],
-			"permission": {
-		"read": true,
+		"permission": {
+		"read": "'admin' in auth.role || doc.user_id == auth.uid",
 		"create": "'admin' in auth.role || 'CREATE_SPORT_CHECKINS' in auth.permission",
 		"update": "'admin' in auth.role || 'UPDATE_SPORT_CHECKINS' in auth.permission",
 		"delete": "'admin' in auth.role || 'DELETE_SPORT_CHECKINS' in auth.permission"

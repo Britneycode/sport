@@ -2,7 +2,7 @@
 {
 	"bsonType": "object",
 	"required": ["name"],
-			"permission": {
+		"permission": {
 		"read": true,
 		"create": "'admin' in auth.role || 'CREATE_SPORT_CATEGORY' in auth.permission",
 		"update": "'admin' in auth.role || 'UPDATE_SPORT_CATEGORY' in auth.permission",
