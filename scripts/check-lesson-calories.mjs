@@ -161,6 +161,20 @@ check('schema 有 lesson_logs 字段（云端不拒写）', () => {
   assert(/"index"\s*:\s*\{/.test(raw) && /"calories"\s*:\s*\{/.test(raw), 'lesson_logs 的 item 结构不完整');
 });
 
+check('昵称快照为空时兜底「微信用户」，后台不会显示成 -（PDF 15 第 2 节）', () => {
+  assert(
+    /return name \|\| '微信用户'/.test(src),
+    'nicknameOf 空昵称仍返回空串，后台那一列会显示「-」，看起来像没写进去',
+  );
+  // 个人中心的兜底必须一致，否则同一个用户在两个地方叫法不同
+  assert(
+    /return \{ text: '微信用户', canSetNickname: true \}/.test(
+      readFileSync(join(ROOT, '运动健身', 'common', 'display-name.js'), 'utf8'),
+    ),
+    '个人中心的空昵称兜底不是「微信用户」，两处口径不一致',
+  );
+});
+
 check('小程序端视频播完真的调了 logLesson（不是只写了个方法）', () => {
   const vue = readFileSync(DETAIL_VUE, 'utf8');
   assert(/@ended="onLessonEnded"/.test(vue), 'video 没有绑 @ended，看完视频不会记动作');

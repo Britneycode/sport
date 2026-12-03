@@ -96,9 +96,10 @@ assert(
   /video: lessonVideoUrl\(l\.video\)/.test(detail),
   '训练动作没把视频地址带到渲染数据上',
 );
+// 参数从 (phase) 变成 (phase, idx)：要带序号，播完才能知道记的是哪个动作
 assert(
-  /@click="onPlayLesson\(phase\)"/.test(detail),
-  '动作行没有点击播放的入口',
+  /@click="onPlayLesson\(phase, idx\)"/.test(detail),
+  '动作行没有点击播放的入口（需要带 idx，播完按序号记消耗）',
 );
 assert(
   /const onPlayLesson[\s\S]{0,400}playingVideo\.value = phase\.video/.test(detail),

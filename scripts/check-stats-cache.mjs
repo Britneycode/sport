@@ -136,6 +136,16 @@ check('退出登录能清干净统计缓存', () => {
   assert(left.length === 0, `还剩下：${left.join(',')}`);
 });
 
+check('个人中心三个卡片是 PDF 要的累计时长/连续天数/总消耗', () => {
+  const vue = readFileSync(PAGES[2].file, 'utf8');
+  // PDF 15 §3.3 明确要「总运动时长、消耗的总卡路里、连续打卡天数」，
+  // 原来第一格放的是训练次数，和截图（103 累计分钟）对不上
+  assert(/summary\.totalMinutes/.test(vue), '个人中心没显示累计运动时长');
+  assert(/累计分钟/.test(vue), '卡片文案不是「累计分钟」');
+  assert(/summary\.continuousDays/.test(vue), '个人中心没显示连续打卡天数');
+  assert(/summary\.totalCalories/.test(vue), '个人中心没显示总消耗卡路里');
+});
+
 check('三个页面都把缓存当初始值（不是只有请求成功才用）', () => {
   for (const { file, scope, api } of PAGES) {
     const vue = readFileSync(file, 'utf8');

@@ -62,14 +62,18 @@ async function ensureUser(ctx) {
 	}
 }
 
-// 训练记录要存一份昵称快照，后台按 user_id 认不出是谁
+// 训练记录要存一份昵称快照，后台按 user_id 认不出是谁。
+// 微信小程序注册时 uni-id 拿不到昵称（昵称字段本来就是空的），
+// 这里返回空串会让后台那一列显示成「-」，看起来像是没写进去 —— PDF 15 第 2 节就是这个现象。
+// 兜底用「微信用户」，与个人中心 common/display-name.js 的判断保持一致。
 async function nicknameOf(uid) {
 	try {
 		const res = await db.collection(COLLECTIONS.users).doc(uid).field({ nickname: true, username: true }).get()
 		const row = res.data && res.data[0]
-		return (row && (row.nickname || row.username)) || ''
+		const name = ((row && (row.nickname || row.username)) || '').trim()
+		return name || '微信用户'
 	} catch (e) {
-		return ''
+		return '微信用户'
 	}
 }
 

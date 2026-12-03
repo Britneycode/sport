@@ -16,6 +16,8 @@ const CHECKS = [
   { name: '周目标达成消息触发', script: 'check-goal-message.mjs' },
   { name: '个人中心显示名判断 + 页面接线', script: 'check-display-name.mjs' },
   { name: '训练动作视频链路', script: 'check-lesson-video.mjs' },
+  { name: '动作消耗按 PDF 口径折算', script: 'check-lesson-calories.mjs' },
+  { name: '统计首帧缓存（切页不闪 0）', script: 'check-stats-cache.mjs' },
   { name: '课程后台增强（记录页/重排/下拉）', script: 'check-course-admin.mjs' },
   { name: '后台搜索/筛选条件安全', script: 'check-admin-query-safety.mjs' },
   { name: 'Vue script 段语法', script: 'check-vue.mjs' },

@@ -38,11 +38,11 @@
         </view>
       </view>
 
-      <!-- 三个统计数字卡片 -->
+      <!-- 三个统计数字卡片：累计时长 / 连续打卡天数 / 总消耗（PDF 15 §3.3） -->
       <view v-if="isLoggedIn" class="profile-numbers card">
         <view>
-          <text class="big-num">{{ summary.totalWorkouts }}</text>
-          <text class="small-label">累计训练</text>
+          <text class="big-num">{{ summary.totalMinutes }}</text>
+          <text class="small-label">累计分钟</text>
         </view>
         <view>
           <text class="big-num">{{ summary.continuousDays }}</text>
