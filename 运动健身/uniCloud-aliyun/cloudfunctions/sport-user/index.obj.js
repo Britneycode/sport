@@ -11,7 +11,8 @@ const COLLECTIONS = {
 	checkins: 'sport-checkins',
 	records: 'sport-training-records',
 	bodyMetrics: 'sport-body-metrics',
-	messages: 'sport-messages'
+	messages: 'sport-messages',
+	users: 'uni-id-users'
 }
 
 const TIMEZONE_OFFSET = 8 * 60 * 60 * 1000
@@ -35,6 +36,17 @@ async function ensureUser(ctx) {
 			token: result.token,
 			tokenExpired: result.tokenExpired
 		}
+	}
+}
+
+// 训练记录要存一份昵称快照，后台按 user_id 认不出是谁
+async function nicknameOf(uid) {
+	try {
+		const res = await db.collection(COLLECTIONS.users).doc(uid).field({ nickname: true, username: true }).get()
+		const row = res.data && res.data[0]
+		return (row && (row.nickname || row.username)) || ''
+	} catch (e) {
+		return ''
 	}
 }
 
@@ -616,11 +628,13 @@ module.exports = {
 		const now = new Date()
 		const result = await db.collection(COLLECTIONS.records).add({
 			user_id: uid,
+			user_nickname: await nicknameOf(uid),
 			course_id: course._id,
 			course_title: course.title || '未命名课程',
 			cover_url: courseCover(course),
 			status: 'in_progress',
 			started_at: now,
+			train_date: new Date(startOfDay(now.getTime())),
 			duration_minutes: 0,
 			calories: 0,
 			planned_duration: Number(course.duration) || 0,

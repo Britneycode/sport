@@ -7,7 +7,7 @@
 
     <scroll-view scroll-y class="page-scroll">
       <!-- 顶部 Banner -->
-      <view class="profile-banner" :style="{ paddingTop: (statusBarHeight + 12) + 'px' }">
+      <view class="profile-banner" :style="{ paddingTop: headerTop + 'px' }">
         <view class="profile-top">
           <view class="avatar">
             <image
@@ -185,12 +185,13 @@ const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
 const statusBarHeight = ref(20)
+const headerTop = ref(60)
 const userInfo = ref(store.userInfo || {})
 const avatarUrl = ref(FALLBACK_AVATAR)
 const isLoggedIn = computed(() => !!store.userInfo._id)
 // 昵称为空 ≠ 未登录：微信小程序注册时 uni-id 拿不到昵称，见 common/display-name.js
 const displayName = computed(() => displayNameOf(userInfo.value))
-const summary = ref({
+const createEmptySummary = () => ({
   level: 1,
   levelTitle: '活力达人',
   levelExp: 0,
@@ -209,6 +210,7 @@ const summary = ref({
   unreadCount: 0,
   latestBody: null
 })
+const summary = ref(createEmptySummary())
 const favoriteCourses = computed(() => summary.value.favoriteCourses || [])
 const weeklyGoal = computed(() => summary.value.weeklyGoal)
 const completedWeeklyTrainings = computed(() => summary.value.completedWeeklyTrainings)
@@ -257,7 +259,7 @@ const loadProfileState = async () => {
   userInfo.value = store.userInfo || {}
   avatarUrl.value = userInfo.value.avatar_file?.url || FALLBACK_AVATAR
   if (!isLoggedIn.value) {
-    summary.value = { ...summary.value, favoriteCourses: [], favoritesCount: 0 }
+    summary.value = createEmptySummary()
     return
   }
   try {
@@ -291,14 +293,27 @@ const loadMessages = async () => {
 }
 
 onMounted(() => {
-  uni.getWindowInfo({ success: (res) => { statusBarHeight.value = res.statusBarHeight || 20 } })
+  let menuTop = 0
+  try {
+    if (typeof uni.getMenuButtonBoundingClientRect === 'function') {
+      const menu = uni.getMenuButtonBoundingClientRect()
+      if (menu && menu.bottom) menuTop = menu.bottom + 8
+    }
+  } catch (e) {}
+  uni.getWindowInfo({
+    success: (res) => {
+      statusBarHeight.value = res.statusBarHeight || 20
+      if (!menuTop) headerTop.value = statusBarHeight.value + 44
+    }
+  })
+  if (menuTop) headerTop.value = menuTop
 })
 
 onShow(loadProfileState)
 
 const onSettings = () => {
   if (!isLoggedIn.value) {
-    uni.showToast({ title: '请先登录', icon: 'none' })
+    uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd' })
     return
   }
   uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/userinfo/userinfo' })
@@ -457,6 +472,7 @@ const onLogout = () => {
       await mutations.logout()
       userInfo.value = {}
       avatarUrl.value = FALLBACK_AVATAR
+      summary.value = createEmptySummary()
     }
   })
 }

@@ -14,6 +14,7 @@ const SCAN_DIRS = [
   join(ROOT, '运动健身', 'pages'),
   join(ROOT, 'AI运动健身管理后台', 'pages', 'sport-course'),
   join(ROOT, 'AI运动健身管理后台', 'pages', 'sport-category'),
+  join(ROOT, 'AI运动健身管理后台', 'pages', 'sport-records'),
 ];
 
 const SKIP_DIRS = new Set(['node_modules', 'unpackage', 'uni_modules', '.git']);

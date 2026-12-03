@@ -180,6 +180,12 @@
     "style": {
         "navigationBarTitleText": "课程分类"
     }
+} 
+,{
+    "path": "pages/sport-records/list",
+    "style": {
+        "navigationBarTitleText": "训练记录"
+    }
 }
 ],
   "subPackages": [

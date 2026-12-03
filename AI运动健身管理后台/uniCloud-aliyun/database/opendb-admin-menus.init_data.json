@@ -552,12 +552,24 @@
     "_id": "course_list"
   },
   {
+    "menu_id": "training_records",
+    "name": "训练记录",
+    "icon": "admin-icons-manager-tag",
+    "url": "/pages/sport-records/list",
+    "sort": 160,
+    "parent_id": "",
+    "permission": [],
+    "enable": true,
+    "create_date": 1602662469396,
+    "_id": "training_records"
+  },
+  {
     "menu_id": "course_category",
     "name": "课程分类",
-    "icon": "",
+    "icon": "admin-icons-manager-tag",
     "url": "/pages/sport-category/list",
-    "sort": 2,
-    "parent_id": "course_management",
+    "sort": 151,
+    "parent_id": "",
     "permission": [],
     "enable": true,
     "create_date": 1602662469396,
