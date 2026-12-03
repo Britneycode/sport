@@ -187,7 +187,7 @@
 			"minimum": 0,
 			"defaultValue": 0
 		},
-		"lessons": {"bsonType": "array", "title": "训练动作", "description": "课程包含的训练动作列表，按顺序展示", "items": {"bsonType": "object", "properties": {"name": {"bsonType": "string", "title": "动作名称"}, "duration": {"bsonType": "int", "title": "动作时长（秒）", "minimum": 1}, "image": {"bsonType": "object", "title": "动作图片"}}}},
+		"lessons": {"bsonType": "array", "title": "训练动作", "description": "课程包含的训练动作列表，按顺序展示", "items": {"bsonType": "object", "properties": {"name": {"bsonType": "string", "title": "动作名称"}, "duration": {"bsonType": "int", "title": "动作时长（秒）", "minimum": 1}, "image": {"bsonType": "object", "title": "动作图片"}, "video": {"bsonType": "object", "title": "动作演示视频", "description": "云存储文件对象 {url, fileID}，选填"}}}},
 	"created_at": {
 			"bsonType": "timestamp",
 			"title": "创建时间",
