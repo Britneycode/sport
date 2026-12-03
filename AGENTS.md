@@ -58,4 +58,5 @@
 
 ## 4. 多工具说明
 
-- `.codebuddy/rules/rules.md.mdc`（两端各一份）是 CodeBuddy 的规则文件，内容已吸收进本文件 §2；两处并行存在，改规则时同步改。CodeBuddy 不自动加载 AGENTS.md，故不删除；其余工具（Claude Code / Cursor 等）以本文件为主源。
+- 规则以本文件为唯一主源。原先两端各有一份 `.codebuddy/rules/rules.md.mdc`，内容已全部吸收进本文件 §2（生命周期、`uniCloud.importObject`、`store.userInfo` 等），那两份已在 2026-12-03 删除。CodeBuddy 若仍需规则，指向本文件即可，不要再维护副本。
+- 其余工具（Claude Code / Cursor 等）同样以本文件为主源。
