@@ -24,6 +24,18 @@ function fail(message, errCode = 'SPORT_ERROR') {
 	throw { errCode, errMsg: message }
 }
 
+// 单次训练的合理上限：课程最长 600 分钟（schema 的 maximum），
+// 超过这个数基本是「开了没关」而不是真练了这么久。
+// 不设上限时，忘关一晚就会记 720 分钟，直接污染月统计、等级与经验值。
+const MAX_TRAIN_MINUTES = 600
+
+// 由开始时间算实际训练分钟：至少 1 分钟，最多 MAX_TRAIN_MINUTES。
+// 超上限按上限记（不丢弃这次记录，用户手动结束的意图仍然有效）。
+function trainMinutesOf(startedAt, now = Date.now()) {
+	const raw = Math.ceil((now - toMillis(startedAt)) / 60000)
+	return Math.min(MAX_TRAIN_MINUTES, Math.max(1, raw || 0))
+}
+
 async function ensureUser(ctx) {
 	if (ctx.uid) return
 	const token = ctx.getUniIdToken()
@@ -672,7 +684,7 @@ module.exports = {
 		}
 
 		const now = Date.now()
-		const elapsedMinutes = Math.max(1, Math.ceil((now - toMillis(record.started_at)) / 60000))
+		const elapsedMinutes = trainMinutesOf(record.started_at, now)
 		const plannedDuration = Math.max(1, Number(record.planned_duration) || 1)
 		const plannedCalories = Math.max(0, Number(record.planned_calories) || 0)
 		const calories = Math.max(1, Math.round(plannedCalories * elapsedMinutes / plannedDuration))
