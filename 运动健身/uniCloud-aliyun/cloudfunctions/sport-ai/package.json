@@ -1,0 +1,9 @@
+{
+  "name": "sport-ai",
+  "version": "1.0.0",
+  "description": "AI 运动教练云对象（每周训练计划编排 + 训后复盘点评）",
+  "main": "index.obj.js",
+  "dependencies": {
+    "uni-id-common": ""
+  }
+}
