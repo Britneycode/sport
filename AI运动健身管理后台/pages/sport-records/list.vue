@@ -48,9 +48,9 @@
             <uni-th align="center" width="90">状态</uni-th>
             <uni-th align="center" width="130">操作</uni-th>
           </uni-tr>
-          <uni-tr v-for="(item, index) in data" :key="index">
+          <uni-tr v-for="(item, index) in data" :key="item._id || index">
             <uni-td align="center">{{ formatDate(item.train_date) }}</uni-td>
-            <uni-td align="center">{{ item.user_nickname || '-' }}</uni-td>
+            <uni-td align="center">{{ item.user_nickname || '微信用户' }}</uni-td>
             <uni-td align="center">{{ item.course_title || '-' }}</uni-td>
             <uni-td align="center">{{ formatDateTime(item.started_at) }}</uni-td>
             <uni-td align="center">{{ item.duration_minutes ?? 0 }}</uni-td>
@@ -74,9 +74,22 @@
       <view class="record-form">
         <view class="record-form-title">{{ formMode === 'add' ? '新增训练记录' : '修改训练记录' }}</view>
         <uni-forms ref="formRef" :model="formData" labelWidth="110" label-align="right">
-          <uni-forms-item label="用户ID" required>
-            <uni-easyinput v-model="formData.user_id" placeholder="小程序端登录用户的 _id" trim="both" />
-            <text class="form-tip">填小程序用户表里的 _id，保存时会自动补昵称</text>
+          <uni-forms-item label="选择用户" required>
+            <uni-data-select
+              v-if="userOptions.length"
+              v-model="formData.user_id"
+              :localdata="userOptions"
+              :clear="true"
+              placeholder="从用户列表选择，或在下方手填ID"
+              @change="onUserChange"
+            />
+            <uni-easyinput
+              class="mt-6"
+              v-model="formData.user_id"
+              placeholder="小程序端登录用户的 _id"
+              trim="both"
+            />
+            <text class="form-tip">支持下拉直选用户；保存时昵称留空会自动从用户表补全</text>
           </uni-forms-item>
           <uni-forms-item label="用户昵称">
             <uni-easyinput v-model="formData.user_nickname" placeholder="自动从用户表读取，可手改" trim="both" />
@@ -89,17 +102,11 @@
             <uni-easyinput v-model="formData.course_title" placeholder="如：晨间瑜伽" :maxlength="50" trim="both" />
             <text class="form-tip">选择课程后自动带出，可手改；原课程已删除时保留历史名称即可</text>
           </uni-forms-item>
-          <uni-forms-item label="训练日期">
-            <view class="date-row">
-              <text class="date-text">{{ formData.train_date }}</text>
-              <button class="uni-button" size="mini" type="default" @click="pickDate">选择日期</button>
-            </view>
+          <uni-forms-item label="训练日期" required>
+            <uni-datetime-picker type="date" v-model="formData.train_date" return-type="string" :clear-icon="false" />
           </uni-forms-item>
-          <uni-forms-item label="开始训练时间">
-            <view class="date-row">
-              <text class="date-text">{{ formData.started_at }}</text>
-              <button class="uni-button" size="mini" type="default" @click="pickStartTime">选择时间</button>
-            </view>
+          <uni-forms-item label="开始训练时间" required>
+            <uni-datetime-picker type="datetime" v-model="formData.started_at" return-type="string" :clear-icon="false" />
           </uni-forms-item>
           <uni-forms-item label="运动时长">
             <uni-easyinput v-model="formData.duration_minutes" type="number" placeholder="分钟，如 45" />
@@ -123,23 +130,35 @@
 </template>
 
 <script>
+  import { escapeRegExp } from '../../js_sdk/validator/sport-course.js'
+
   const db = uniCloud.database()
   const pageSize = 20
 
-  // 选日期用：把毫秒格式化成 yyyy-MM-dd
   const pad = (n) => String(n).padStart(2, '0')
   const toDateStr = (ms) => {
     const d = new Date(ms)
+    if (Number.isNaN(d.getTime())) return ''
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
   }
   const toDateTimeStr = (ms) => {
     const d = new Date(ms)
-    return `${toDateStr(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    if (Number.isNaN(d.getTime())) return ''
+    return `${toDateStr(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   }
-  // 当天零点的时间戳（后台按本地时区展示，这里与小程序端 startOfDay 对齐到 UTC+8 零点）
+  // 当天零点时间戳（与小程序端 startOfDay 对齐到 UTC+8 零点）
   const dayStartOf = (dateStr) => {
-    const [y, m, d] = String(dateStr).split('-').map(Number)
+    const parts = String(dateStr || '').split('-').map(Number)
+    if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return NaN
+    const [y, m, d] = parts
     return Date.UTC(y, m - 1, d) - 8 * 60 * 60 * 1000
+  }
+  const parseDateTime = (str) => {
+    const raw = String(str || '').trim()
+    if (!raw) return null
+    const iso = raw.length === 16 ? `${raw.replace(' ', 'T')}:00` : raw.replace(' ', 'T')
+    const d = new Date(iso)
+    return Number.isNaN(d.getTime()) ? null : d
   }
 
   export default {
@@ -156,6 +175,7 @@
         submitting: false,
         formData: this.blankForm(),
         courseOptions: [],
+        userOptions: [],
         statusOptions: [
           { value: 'completed', text: '已完成' },
           { value: 'in_progress', text: '进行中' }
@@ -167,6 +187,7 @@
         this.loadData()
         this.loadSummary()
         this.loadCourseOptions()
+        this.loadUserOptions()
       })
     },
     methods: {
@@ -187,7 +208,6 @@
       loadData() {
         this.$refs.udb && this.$refs.udb.loadData({ clear: true })
       },
-      // 课程下拉：course_id 是 schema 必填，后台新增时必须能选到真实课程
       loadCourseOptions() {
         db.collection('sport-course')
           .field({ title: true })
@@ -201,7 +221,26 @@
             this.courseOptions = []
           })
       },
-      // 选中课程后把名称带进快照字段，admin 不用手打
+      loadUserOptions() {
+        db.collection('uni-id-users')
+          .field({ nickname: true, username: true })
+          .orderBy('register_date desc')
+          .limit(200)
+          .get()
+          .then((res) => {
+            this.userOptions = (res.result.data || []).map((u) => {
+              const name = (u.nickname || u.username || '微信用户').trim()
+              return { value: u._id, text: `${name} (${u._id.slice(-6)})`, nickname: name }
+            })
+          })
+          .catch(() => {
+            this.userOptions = []
+          })
+      },
+      onUserChange(id) {
+        const hit = this.userOptions.find((item) => item.value === id)
+        if (hit && hit.nickname) this.formData.user_nickname = hit.nickname
+      },
       onCourseChange(id) {
         const hit = this.courseOptions.find((item) => item.value === id)
         if (hit) this.formData.course_title = hit.text
@@ -215,24 +254,21 @@
       onPageChanged(e) {
         this.$refs.udb && this.$refs.udb.loadData({ current: e.current })
       },
-      // 用对象式 where：表格与汇总共用同一份条件，避免两处写法分叉
+      // 使用 escapeRegExp 转义用户输入，避免搜 "(" 等元字符导致正则报错
       search() {
         const kw = (this.query || '').trim()
         if (!kw) {
           this.where = {}
         } else {
-          const re = new RegExp(kw, 'i')
+          const re = new RegExp(escapeRegExp(kw), 'i')
           this.where = db.command.or([{ user_nickname: re }, { course_title: re }])
         }
         this.pageCurrent = 1
         this.loadData()
         this.loadSummary()
       },
-      // 汇总：训练天数按 train_date 去重，其余求和
       async loadSummary() {
         try {
-          // shortcut: 客户端单次最多取 500 条，记录超过 500 条时汇总会偏低；
-          // 需要精确统计时改成云端聚合。
           const res = await db
             .collection('sport-training-records')
             .where(this.where)
@@ -244,7 +280,10 @@
           let minutes = 0
           let calories = 0
           for (const row of rows) {
-            if (row.train_date) days.add(toDateStr(Number(row.train_date)))
+            if (row.train_date) {
+              const ds = toDateStr(Number(row.train_date))
+              if (ds) days.add(ds)
+            }
             minutes += Number(row.duration_minutes) || 0
             calories += Number(row.calories) || 0
           }
@@ -254,13 +293,14 @@
         }
       },
       formatDate(v) {
-        return v ? toDateStr(Number(v)) : '-'
+        return v ? toDateStr(Number(v)) || '-' : '-'
       },
       formatDateTime(v) {
-        return v ? toDateTimeStr(Number(v)) : '-'
+        return v ? toDateTimeStr(Number(v)).slice(0, 16) || '-' : '-'
       },
       openForm(mode, item) {
         this.formMode = mode
+        const now = Date.now()
         if (mode === 'edit' && item) {
           this.editingId = item._id
           this.formData = {
@@ -268,8 +308,9 @@
             user_nickname: item.user_nickname || '',
             course_id: item.course_id || '',
             course_title: item.course_title || '',
-            train_date: this.formatDate(item.train_date),
-            started_at: this.formatDateTime(item.started_at),
+            // 历史脏数据缺日期时兜底当天，避免出现 "-" 导致 Invalid Date
+            train_date: (item.train_date && toDateStr(Number(item.train_date))) || toDateStr(now),
+            started_at: (item.started_at && toDateTimeStr(Number(item.started_at))) || toDateTimeStr(now),
             duration_minutes: item.duration_minutes ?? '',
             calories: item.calories ?? '',
             status: item.status || 'completed'
@@ -283,28 +324,10 @@
       closeForm() {
         this.$refs.formPopup.close()
       },
-      pickDate() {
-        uni.showActionSheet({
-          itemList: ['今天', '昨天', '前天'],
-          success: (res) => {
-            const offset = [0, 1, 2][res.tapIndex] || 0
-            this.formData.train_date = toDateStr(Date.now() - offset * 86400000)
-          }
-        })
-      },
-      pickStartTime() {
-        uni.showActionSheet({
-          itemList: ['现在', '1 小时前', '2 小时前'],
-          success: (res) => {
-            const offset = [0, 1, 2][res.tapIndex] || 0
-            this.formData.started_at = toDateTimeStr(Date.now() - offset * 3600000)
-          }
-        })
-      },
       async submitForm() {
         const f = this.formData
         if (!(f.user_id || '').trim()) {
-          uni.showToast({ title: '请填写用户ID', icon: 'none' })
+          uni.showToast({ title: '请选择或填写用户ID', icon: 'none' })
           return
         }
         if (!(f.course_id || '').trim()) {
@@ -313,6 +336,12 @@
         }
         if (!(f.course_title || '').trim()) {
           uni.showToast({ title: '请填写课程名称', icon: 'none' })
+          return
+        }
+        const dayStartMs = dayStartOf(f.train_date)
+        const startedDate = parseDateTime(f.started_at)
+        if (!Number.isFinite(dayStartMs) || !startedDate) {
+          uni.showToast({ title: '请选择有效的训练日期与开始时间', icon: 'none' })
           return
         }
         const duration = Number(f.duration_minutes) || 0
@@ -324,22 +353,23 @@
         this.submitting = true
         try {
           const userId = f.user_id.trim()
-          // 昵称留空时从用户表补，避免后台只看到一串 _id
           let nickname = (f.user_nickname || '').trim()
           if (!nickname) {
             try {
               const u = await db.collection('uni-id-users').doc(userId).field({ nickname: true, username: true }).get()
               const row = u.result.data && u.result.data[0]
-              nickname = (row && (row.nickname || row.username)) || ''
-            } catch (e) {}
+              nickname = ((row && (row.nickname || row.username)) || '').trim() || '微信用户'
+            } catch (e) {
+              nickname = '微信用户'
+            }
           }
           const payload = {
             user_id: userId,
             user_nickname: nickname,
             course_id: f.course_id.trim(),
             course_title: f.course_title.trim(),
-            train_date: new Date(dayStartOf(f.train_date)),
-            started_at: new Date(f.started_at.replace(' ', 'T') + ':00'),
+            train_date: new Date(dayStartMs),
+            started_at: startedDate,
             duration_minutes: duration,
             calories,
             status: f.status || 'completed'
@@ -423,16 +453,7 @@
     font-size: 12px;
     color: #8a8f99;
   }
-  /* 日期和时间一行显示，不换行 */
-  .date-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    white-space: nowrap;
-  }
-  .date-text {
-    font-size: 13px;
-    color: #333;
-    white-space: nowrap;
+  .mt-6 {
+    margin-top: 6px;
   }
 </style>
