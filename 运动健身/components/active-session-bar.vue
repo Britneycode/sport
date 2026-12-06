@@ -10,16 +10,27 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
 
 const props = defineProps({
   session: { type: Object, default: null }
 })
 
+const now = ref(Date.now())
+let timer = null
+
 const elapsedMin = computed(() => {
   const started = Number(props.session?.startedAt || 0)
   if (!started) return 1
-  return Math.max(1, Math.floor((Date.now() - started) / 60000))
+  return Math.max(1, Math.floor((now.value - started) / 60000))
+})
+
+onMounted(() => {
+  timer = setInterval(() => { now.value = Date.now() }, 60000)
+})
+
+onUnmounted(() => {
+  if (timer) { clearInterval(timer); timer = null }
 })
 
 const onResume = () => {

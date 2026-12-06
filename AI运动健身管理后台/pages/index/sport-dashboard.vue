@@ -95,7 +95,8 @@ export default {
         const [courseRes, recordRes] = await Promise.all([
           db.collection('sport-course').field({ status: true }).limit(500).get(),
           db.collection('sport-training-records')
-            .where({ started_at: cmd.gte(sevenDaysAgo) })
+            // shortcut: limit(500) 客户端聚合，数据量大时需改为云端 aggregate 或分页
+            .where({ started_at: cmd.gte(sevenDaysAgo), status: 'completed' })
             .field({ course_title: true, started_at: true, duration_minutes: true, calories: true })
             .limit(500)
             .get()
