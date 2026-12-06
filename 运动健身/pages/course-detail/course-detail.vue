@@ -134,10 +134,14 @@
           :show-play-btn="true"
           :controls="true"
           @error="onVideoError"
+          @timeupdate="(e) => session.handleTimeUpdate(e, playingIndex)"
           @ended="onLessonEnded"
         />
       </view>
     </view>
+
+    <!-- 训练完成报告弹窗 -->
+    <WorkoutReportModal :visible="reportVisible" :report="reportData" @close="onReportClose" />
   </view>
 </template>
 
@@ -145,6 +149,8 @@
 import { ref, computed, onMounted } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
+import { useWorkoutSession } from '@/common/use-workout-session.js'
+import WorkoutReportModal from '@/components/workout-report-modal.vue'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -187,6 +193,37 @@ const burnedCalories = computed(() =>
   Object.values(lessonCaloriesMap.value).reduce((sum, item) => sum + (Number(item) || 0), 0)
 )
 const lessonDone = (idx) => Object.prototype.hasOwnProperty.call(lessonCaloriesMap.value, String(idx))
+
+// 沉浸式连续跟练状态机：计时、>=85% 进度触发、播完自动休息连播下一个。
+// 记消耗回调与 loadCourseState 内同一套 userApi.logLesson 逐动作记账逻辑保持一致。
+const reportVisible = ref(false)
+const reportData = ref({ duration: 0, calories: 0, doneLessons: 0, totalLessons: 0 })
+const session = useWorkoutSession({
+  phases: computed(() => phases.value),
+  activeRecord: computed(() => activeRecord.value),
+  lessonCaloriesMap: computed(() => lessonCaloriesMap.value),
+  onLogLesson: async (idx) => {
+    const data = await userApi.logLesson(activeRecord.value.id, idx)
+    lessonCaloriesMap.value = {
+      ...lessonCaloriesMap.value,
+      [String(idx)]: Number(data && data.lesson && data.lesson.calories) || 0
+    }
+  },
+  onOpenLesson: (phase, index) => onPlayLesson(phase, index),
+  onFinished: (report) => {
+    reportData.value = {
+      duration: report.duration,
+      calories: report.calories,
+      doneLessons: report.doneLessons,
+      totalLessons: report.totalLessons
+    }
+    reportVisible.value = true
+  }
+})
+const onReportClose = () => {
+  reportVisible.value = false
+  getCourseInfo()
+}
 
 const mapCourse = (item) => ({
   id: item._id,
@@ -371,6 +408,10 @@ const closeLessonVideo = () => {
 const onLessonEnded = async () => {
   const index = playingIndex.value
   if (index < 0 || !activeRecord.value?.id) return
+  // 播完交给跟练状态机：记账（内部去重）、自动休息连播下一个、全部完成时开报告。
+  await session.handleEnded(index)
+  if (session.allDone.value) return
+  // 状态机未接管（未训练中或未触发）时退回原有兜底记账。
   if (lessonDone(index)) return
   try {
     const data = await userApi.logLesson(activeRecord.value.id, index)
@@ -412,12 +453,24 @@ const onTraining = async () => {
       const { record } = await userApi.startTraining(course.value.id)
       activeRecord.value = record
       lessonCaloriesMap.value = {}
+      session.startClock()
       uni.showToast({ title: '训练已开始，看完动作视频会自动计入消耗', icon: 'none' })
       return
     }
     const { record } = await userApi.finishTraining(activeRecord.value.id)
     activeRecord.value = null
     lessonCaloriesMap.value = {}
+    // 完成整节课：打开报告弹窗；时长/消耗以云端返回为准，动作完成数以云端日志为准。
+    const doneCount = Array.isArray(record.lesson_logs)
+      ? record.lesson_logs.filter(item => item && item.name).length
+      : 0
+    reportData.value = {
+      duration: record.duration,
+      calories: record.calories,
+      doneLessons: doneCount,
+      totalLessons: phases.value.length
+    }
+    reportVisible.value = true
     uni.showToast({ title: `已保存 ${record.duration} 分钟 · ${record.calories} 千卡`, icon: 'none' })
   } catch (e) {
     console.error('[sport-user] training failed', e)

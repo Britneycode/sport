@@ -35,6 +35,9 @@
         </view>
       </view>
 
+      <!-- 进行中训练悬浮恢复条 -->
+      <ActiveSessionBar :session="stats.activeSession" />
+
       <!-- 指标数据 -->
       <view class="metrics-grid">
         <view class="metric-card">
@@ -119,6 +122,7 @@ import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
+import ActiveSessionBar from '@/components/active-session-bar.vue'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
