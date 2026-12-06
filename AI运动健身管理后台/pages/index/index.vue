@@ -8,6 +8,8 @@
       </view>
     </view>
     <view class="uni-container">
+      <!-- 运动健身业务看板 -->
+      <SportDashboard />
       <!-- 提示条1：初始化db_init.json -->
       <uni-notice-bar
         v-if="showdbInit"
@@ -100,6 +102,7 @@
   import { stringifyQuery, stringifyField, stringifyGroupField, getTimeOfSomeDayAgo, division, format, parseDateTime, getFieldTotal, debounce } from '@/js_sdk/uni-stat/util.js';
   import { deviceFeildsMap, userFeildsMap } from './fieldsMap.js';
   import { computed, ref, watch } from 'vue';
+  import SportDashboard from './sport-dashboard.vue';
   import { onReady } from '@dcloudio/uni-app';
   const getFieldTotalContext = {
     get panelData() {

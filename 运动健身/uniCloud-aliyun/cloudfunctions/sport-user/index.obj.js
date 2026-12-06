@@ -412,6 +412,14 @@ module.exports = {
 			? Math.floor((todayStart - weekStart) / DAY_MS)
 			: -1
 
+		// 进行中的训练会话（供首页悬浮恢复条）：取本人最新一条 in_progress
+		const activeRes = await db.collection(COLLECTIONS.records)
+			.where({ user_id: uid, status: "in_progress" })
+			.orderBy("started_at", "desc")
+			.limit(1)
+			.get()
+		const active = activeRes.data && activeRes.data[0]
+
 		return {
 			todayMinutes: today.minutes,
 			todayCalories: today.calories,
@@ -426,7 +434,13 @@ module.exports = {
 			weekLabels,
 			weekBars,
 			weekHighlight: highlight,
-			unreadCount
+			unreadCount,
+			activeSession: active ? {
+				recordId: active._id,
+				courseId: active.course_id,
+				courseTitle: active.course_title,
+				startedAt: toMillis(active.started_at)
+			} : null
 		}
 	},
 
@@ -747,7 +761,8 @@ module.exports = {
 		const plannedCalories = Math.max(0, Number(record.planned_calories) || 0)
 		const lessonLogs = (Array.isArray(record.lesson_logs) ? record.lesson_logs : [])
 			.filter(item => item && item.name)
-		// 看过动作就按动作汇总；没看视频的课程（未配 lessons）退回按时长比例估算
+		// 有动作明细（用户真的看完了动作并记账）按明细累加消耗；
+		// 没有动作明细（挂机 / 一条动作都没看完）退回按训练时长比例估算，不刷明细卡路里。
 		const calories = lessonLogs.length
 			? lessonLogs.reduce((sum, item) => sum + (Number(item.calories) || 0), 0)
 			: Math.max(1, Math.round(plannedCalories * elapsedMinutes / plannedDuration))
