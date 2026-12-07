@@ -47,6 +47,9 @@
       <!-- 进行中训练悬浮恢复条 -->
       <ActiveSessionBar :session="stats.activeSession" />
 
+      <!-- AI 本周训练计划 -->
+      <AiPlanCard />
+
       <!-- 指标数据 -->
       <view class="metrics-grid">
         <view class="metric-card">
@@ -134,6 +137,7 @@ import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 import ActiveSessionBar from '@/components/active-session-bar.vue'
+import AiPlanCard from '@/components/ai-plan-card.vue'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })

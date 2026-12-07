@@ -22,6 +22,7 @@ const CHECKS = [
   { name: '后台搜索/筛选条件安全', script: 'check-admin-query-safety.mjs' },
   { name: 'Vue script 段语法', script: 'check-vue.mjs' },
   { name: '第 3 次作业专项优化', script: 'check-assignment3.mjs' },
+  { name: 'sport-ai 云对象与接线', script: 'check-sport-ai.mjs' },
 ];
 
 let failed = 0;

@@ -1,6 +1,20 @@
 # 交接状态
 
-更新于 2026-12-03。事项完成后删除对应条目。
+更新于 2026-12-08。事项完成后删除对应条目。
+
+## 本轮完成（2026-12-08，阶段三 AI 教练接线）
+
+- 新增云对象 `sport-ai`（每周训练计划编排 + 训后复盘点评）与 `sport-ai-plans` 表，两端 schema 一致。
+- 首页已挂 `<AiPlanCard />`（hero 卡下方），课程详情页结束训练后异步拉 AI 复盘条。
+- 部署步骤与.env 配置见 `docs/phase3-ai-coach-guide.md`；**注意 `sport-ai/package.json` 的 `uni-id-common`
+  是 `file:` 本地依赖**（与前两个云对象的空 dependencies 不同），HBuilderX 上传部署时会装本地模块。
+
+### 待部署（HBuilderX 手动）
+
+- [ ] 上传 DB Schema：`sport-ai-plans`（两端文件一致，任一端上传）
+- [ ] 上传部署云对象：`sport-ai`（先在 uniCloud Web 控制台配 `AI_API_KEY`，未配则走确定性兜底）
+- [ ] 真机验证：首页出现 AI 计划卡 → 点「一键生成」出 7 天课表 → 结束训练后出现 AI 复盘条
+
 ## 本轮完成（2026-12-03，对照 PDF 15「运动记录小程序端页面」）
 
 | PDF 15 要求 | 状态 |

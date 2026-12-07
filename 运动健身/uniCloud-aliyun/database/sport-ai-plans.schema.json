@@ -1,0 +1,64 @@
+{
+	"bsonType": "object",
+	"required": [
+		"user_id",
+		"week_key",
+		"plan"
+	],
+	"permission": {
+		"read": "'admin' in auth.role || doc.user_id == auth.uid",
+		"create": "'admin' in auth.role || 'CREATE_SPORT_AI_PLANS' in auth.permission",
+		"update": "'admin' in auth.role || 'UPDATE_SPORT_AI_PLANS' in auth.permission",
+		"delete": "'admin' in auth.role || 'DELETE_SPORT_AI_PLANS' in auth.permission"
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"week_key": {
+			"bsonType": "string",
+			"title": "周标识（当周周一 yyyy-MM-dd）"
+		},
+		"summary": {
+			"bsonType": "string",
+			"title": "本周训练策略总结"
+		},
+		"plan": {
+			"bsonType": "array",
+			"title": "7天训练课表",
+			"items": {
+				"bsonType": "object",
+				"properties": {
+					"day": {
+						"bsonType": "string",
+						"title": "星期"
+					},
+					"rest": {
+						"bsonType": "bool",
+						"title": "是否休息日"
+					},
+					"course_id": {
+						"bsonType": "string",
+						"title": "推荐课程ID"
+					},
+					"course_title": {
+						"bsonType": "string",
+						"title": "课程名称"
+					},
+					"reason": {
+						"bsonType": "string",
+						"title": "推荐理由"
+					}
+				}
+			}
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "生成时间"
+		}
+	}
+}
