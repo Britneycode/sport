@@ -122,6 +122,30 @@ await check('getRecords 返回 continuousDays、recentTotal 并支持自定义 l
   assert(r50.recent.length === 3, `limit=50 应返回全部 3 条，实际 ${r50.recent.length}`);
 });
 
+// 训练记录的封面形状：startTraining 落库时走 courseCover，三种 cover_images 形状都要能取出值。
+// 函数不导出，在 vm 沙箱里跑真源码（截到 module.exports 前，避免 require uni-id-common）后从上下文取。
+await check('courseCover 兼容 url 对象 / 裸字符串 / fileID 三种封面形状', () => {
+  const sandbox = {
+    module: { exports: {} },
+    console,
+    uniCloud: {
+      database: () => ({ collection: () => ({}), command: { aggregate: {} } }),
+    },
+    require: () => ({}),
+  };
+  vm.createContext(sandbox);
+  const src = readFileSync(OBJ_PATH, 'utf8');
+  const cut = src.indexOf('module.exports');
+  vm.runInContext(`${src.slice(0, cut)}; this.__courseCover = courseCover;`, sandbox, { filename: OBJ_PATH });
+  const cover = sandbox.__courseCover;
+  assert(typeof cover === 'function', 'courseCover 未在沙箱中定义');
+  assert(cover({ cover_images: [{ url: 'https://a/b.jpg' }] }) === 'https://a/b.jpg', 'url 对象形状取错');
+  assert(cover({ cover_images: ['cloud://env/a.jpg'] }) === 'cloud://env/a.jpg', '裸字符串形状取错');
+  assert(cover({ cover_images: [{ fileID: 'cloud://env/a.jpg' }] }) === 'cloud://env/a.jpg', 'fileID 形状取错');
+  assert(cover({ cover_images: [] }) === '', '空数组应返回空串');
+  assert(cover({}) === '', '缺字段应返回空串');
+});
+
 await check('records.vue 具备三列统计、日历徽标、查看全部与首帧缓存且脚本语法合法', () => {
   const vue = readFileSync(RECORDS_VUE, 'utf8');
   assert(vue.includes('stats-three') && vue.includes('连续打卡'), '缺少三列统计与连续打卡');

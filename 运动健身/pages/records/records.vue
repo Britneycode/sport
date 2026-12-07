@@ -14,7 +14,7 @@
       </view>
     </view>
 
-    <scroll-view scroll-y class="page-scroll">
+    <scroll-view scroll-y class="page-scroll" :scroll-into-view="calendarAnchor" scroll-with-animation>
       <!-- 本月训练大卡片 -->
       <view class="record-hero">
         <view>
@@ -47,7 +47,7 @@
       </view>
 
       <!-- 打卡日历 -->
-      <view class="section-title">
+      <view id="calendar-card" class="section-title">
         <view class="title-lg">{{ calendar.month }}月打卡</view>
         <view class="text-action">{{ calendar.year }}年{{ calendar.month }}月</view>
       </view>
@@ -125,7 +125,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
@@ -237,8 +237,12 @@ const onSelectDay = (day) => {
   selectedDay.value = day
 }
 
+const calendarAnchor = ref('')
 const scrollToCalendar = () => {
   selectedDay.value = calendar.value.today
+  // 先清空再赋值：重复点击时 scroll-into-view 才会重新触发滚动
+  calendarAnchor.value = ''
+  nextTick(() => { calendarAnchor.value = 'calendar-card' })
 }
 
 const toggleShowAll = async () => {
