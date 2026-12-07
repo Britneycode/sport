@@ -19,6 +19,7 @@ const TIMEZONE_OFFSET = 8 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 const LEVEL_STEP = 500
 const DEFAULT_WEEKLY_GOAL = 5
+const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
 function fail(message, errCode = 'SPORT_ERROR') {
 	throw { errCode, errMsg: message }
@@ -26,19 +27,15 @@ function fail(message, errCode = 'SPORT_ERROR') {
 
 // 单次训练的合理上限：课程最长 600 分钟（schema 的 maximum），
 // 超过这个数基本是「开了没关」而不是真练了这么久。
-// 不设上限时，忘关一晚就会记 720 分钟，直接污染月统计、等级与经验值。
 const MAX_TRAIN_MINUTES = 600
 
 // 由开始时间算实际训练分钟：至少 1 分钟，最多 MAX_TRAIN_MINUTES。
-// 超上限按上限记（不丢弃这次记录，用户手动结束的意图仍然有效）。
 function trainMinutesOf(startedAt, now = Date.now()) {
 	const raw = Math.ceil((now - toMillis(startedAt)) / 60000)
 	return Math.min(MAX_TRAIN_MINUTES, Math.max(1, raw || 0))
 }
 
 // 单个动作的消耗：动作时长 / 课程总时长 * 课程总消耗。
-// 课程时长是分钟、动作时长是秒，先统一成秒；课程没填时长或消耗时按 0 处理，
-// 不能让除零算出 Infinity 再写进 int 字段（云端会直接拒写）。
 function lessonCaloriesOf(seconds, plannedMinutes, plannedCalories) {
 	const totalSeconds = Math.max(0, Number(plannedMinutes) || 0) * 60
 	const budget = Math.max(0, Number(plannedCalories) || 0)
@@ -62,10 +59,7 @@ async function ensureUser(ctx) {
 	}
 }
 
-// 训练记录要存一份昵称快照，后台按 user_id 认不出是谁。
-// 微信小程序注册时 uni-id 拿不到昵称（昵称字段本来就是空的），
-// 这里返回空串会让后台那一列显示成「-」，看起来像是没写进去 —— PDF 15 第 2 节就是这个现象。
-// 兜底用「微信用户」，与个人中心 common/display-name.js 的判断保持一致。
+// 训练记录存一份昵称快照，空昵称兜底「微信用户」，与个人中心 display-name.js 保持一致。
 async function nicknameOf(uid) {
 	try {
 		const res = await db.collection(COLLECTIONS.users).doc(uid).field({ nickname: true, username: true }).get()
@@ -183,7 +177,9 @@ function longestStreak(keys) {
 
 function courseCover(course) {
 	const first = Array.isArray(course.cover_images) ? course.cover_images[0] : null
-	return first && first.url ? first.url : ''
+	if (!first) return ''
+	if (typeof first === 'string') return first
+	return first.url || first.fileID || ''
 }
 
 function compactCourse(course) {
@@ -346,8 +342,6 @@ async function getFavoriteCourses(uid) {
 
 module.exports = {
 	_before: async function () {
-		// ensureUser 会把 checkToken 顺带签发的新 token 暂存在这里，
-		// 由 _after 合并进返回值 —— 客户端 SDK 据此更新本地 token。
 		this.response = {}
 		this.uniId = uniIdCommon.createInstance({
 			clientInfo: this.getClientInfo()
@@ -355,15 +349,12 @@ module.exports = {
 		await ensureUser(this)
 	},
 	_after: function (error, result) {
-		// 出错时必须 throw 出去，不能 return —— return 会把异常吞成 null，
-		// 客户端拿到的是一次「成功但没数据」的调用，错误码和文案全丢。
-		// 官方 uni-id-co 的 _after 也是这个写法。
 		if (error) throw error
 		return Object.assign(this.response || {}, result || {})
 	},
 
 	/**
-	 * 首页指标和本周活跃
+	 * 首页指标、本周计划、本周活跃和进行中训练会话
 	 */
 	async getHome() {
 		const uid = this.uid
@@ -378,6 +369,7 @@ module.exports = {
 		const checkins = await getAllCheckins(uid)
 		const streak = checkinSummary(checkins, now)
 		const unreadCount = await countUnread(uid)
+		const goal = await getWeeklyGoal(uid)
 
 		const sumBetween = (start, end) => records
 			.filter(item => {
@@ -387,35 +379,34 @@ module.exports = {
 			.reduce((total, item) => {
 				total.minutes += Number(item.duration_minutes) || 0
 				total.calories += Number(item.calories) || 0
+				total.count += 1
 				return total
-			}, { minutes: 0, calories: 0 })
+			}, { minutes: 0, calories: 0, count: 0 })
 
 		const today = sumBetween(todayStart, tomorrowStart)
 		const yesterday = sumBetween(yesterdayStart, todayStart)
 		const week = sumBetween(weekStart, weekStart + 7 * DAY_MS)
 		const previousWeek = sumBetween(previousWeekStart, weekStart)
 
-		const weekMinutes = []
-		const weekLabels = []
+		const weekDailyMinutes = []
+		const weekLabels = [...WEEK_LABELS]
 		for (let index = 0; index < 7; index += 1) {
 			const day = weekStart + index * DAY_MS
-			weekLabels.push(['一', '二', '三', '四', '五', '六', '日'][index])
-			weekMinutes.push(sumBetween(day, day + DAY_MS).minutes)
-			if (dateKey(day) === dateKey(now)) {
-				weekLabels[index] = '今'
-			}
+			weekDailyMinutes.push(sumBetween(day, day + DAY_MS).minutes)
 		}
 
-		const maxMinutes = Math.max(...weekMinutes, 0)
-		const weekBars = weekMinutes.map(value => maxMinutes ? Math.max(8, Math.round((value / maxMinutes) * 92) + 8) : 8)
-		const highlight = weekStart <= now && now < weekStart + 7 * DAY_MS
+		const maxMinutes = Math.max(...weekDailyMinutes, 0)
+		const weekBars = weekDailyMinutes.map(value => maxMinutes ? Math.max(8, Math.round((value / maxMinutes) * 92) + 8) : 8)
+		const todayIndex = weekStart <= now && now < weekStart + 7 * DAY_MS
 			? Math.floor((todayStart - weekStart) / DAY_MS)
 			: -1
+		// 本周有训练时高亮峰值日（与任务说明书周六蓝色高亮柱一致），否则高亮今日
+		const highlight = maxMinutes > 0 ? weekDailyMinutes.indexOf(maxMinutes) : todayIndex
 
 		// 进行中的训练会话（供首页悬浮恢复条）：取本人最新一条 in_progress
 		const activeRes = await db.collection(COLLECTIONS.records)
-			.where({ user_id: uid, status: "in_progress" })
-			.orderBy("started_at", "desc")
+			.where({ user_id: uid, status: 'in_progress' })
+			.orderBy('started_at', 'desc')
 			.limit(1)
 			.get()
 		const active = activeRes.data && activeRes.data[0]
@@ -427,12 +418,15 @@ module.exports = {
 			calorieTrend: trendPercent(today.calories, yesterday.calories),
 			continuousDays: streak.current,
 			streakDots: Math.min(7, streak.current),
+			weeklyGoal: goal.weeklyTarget,
+			weeklyCompleted: week.count,
 			weekMinutes: week.minutes,
 			weekTrendText: previousWeek.minutes
 				? `较上周 ${trendPercent(week.minutes, previousWeek.minutes)}`
 				: (week.minutes ? '本周开始' : '暂无上周数据'),
 			weekLabels,
 			weekBars,
+			weekDailyMinutes,
 			weekHighlight: highlight,
 			unreadCount,
 			activeSession: active ? {
@@ -445,11 +439,12 @@ module.exports = {
 	},
 
 	/**
-	 * 训练记录页的月度统计、日历和最近训练
+	 * 训练记录页的月度统计、日历和最近训练（支持按 limit 展开全部）
 	 */
-	async getRecords() {
+	async getRecords(limit = 5) {
 		const uid = this.uid
 		const now = Date.now()
+		const safeLimit = Math.min(50, Math.max(1, Number(limit) || 5))
 		const today = localDate(now)
 		const currentMonthStart = startOfMonth(now)
 		const nextMonthStart = startOfMonth(now, 1)
@@ -464,8 +459,11 @@ module.exports = {
 		const recentResult = await db.collection(COLLECTIONS.records)
 			.where({ user_id: uid, status: 'completed' })
 			.orderBy('started_at', 'desc')
-			.limit(5)
+			.limit(safeLimit)
 			.get()
+		const totalResult = await db.collection(COLLECTIONS.records)
+			.where({ user_id: uid, status: 'completed' })
+			.count()
 		const checkins = await getAllCheckins(uid)
 		const streak = checkinSummary(checkins, now)
 		const goal = await getWeeklyGoal(uid)
@@ -503,7 +501,9 @@ module.exports = {
 			monthGoal,
 			weeklyGoal: goal.weeklyTarget,
 			weeklyCompleted: weeklyRecords.length,
+			continuousDays: streak.current,
 			longestStreak: streak.longest,
+			recentTotal: totalResult.total || 0,
 			recent: (recentResult.data || []).map(item => compactRecord(item, now))
 		}
 	},
@@ -600,7 +600,6 @@ module.exports = {
 				id: active._id,
 				startedAt: toMillis(active.started_at),
 				time: formatRecordTime(active.started_at),
-				// 训练中被切走再回来，已看过的动作要显示出来，否则进度看起来全丢了
 				lessonCalories: activeLogs.reduce((map, item) => {
 					if (!item || item.index === undefined) return map
 					map[String(item.index)] = Number(item.calories) || 0
@@ -709,9 +708,7 @@ module.exports = {
 	},
 
 	/**
-	 * 看完一个动作视频后记一条，返回该动作消耗与累计消耗。
-	 * 时长取课程里配置的动作时长（不接受客户端传值：那是能被改的），
-	 * 同一动作重复计数只保留一条 —— 回看不应该多算卡路里。
+	 * 看完一个动作视频后记一条，返回该动作消耗与累计消耗
 	 */
 	async logLesson(recordId, index) {
 		const uid = this.uid
@@ -742,7 +739,7 @@ module.exports = {
 	},
 
 	/**
-	 * 结束训练：时长按真实时间，消耗按看过的动作累加（PDF 口径），并生成消息
+	 * 结束训练：时长按真实时间（上限 600 分钟），消耗按动作明细汇总，并生成消息
 	 */
 	async finishTraining(recordId) {
 		const uid = this.uid
@@ -762,7 +759,7 @@ module.exports = {
 		const lessonLogs = (Array.isArray(record.lesson_logs) ? record.lesson_logs : [])
 			.filter(item => item && item.name)
 		// 有动作明细（用户真的看完了动作并记账）按明细累加消耗；
-		// 没有动作明细（挂机 / 一条动作都没看完）退回按训练时长比例估算，不刷明细卡路里。
+		// 没有动作明细退回按训练时长比例估算。
 		const calories = lessonLogs.length
 			? lessonLogs.reduce((sum, item) => sum + (Number(item.calories) || 0), 0)
 			: Math.max(1, Math.round(plannedCalories * elapsedMinutes / plannedDuration))
@@ -791,9 +788,6 @@ module.exports = {
 		const goal = await getWeeklyGoal(uid)
 		const weekStart = startOfWeek(now)
 		const weeklyRecords = await getCompletedRecords(uid, weekStart, now + 1, 'asc')
-		// 用 >= 而不是 ===：超过目标（练 6 次、目标 5 次）是最常见的情况，
-		// 严格相等会让「本周已达成」这条通知永远发不出去。
-		// 去重靠下面的 period_key 检查，这里放行不会重复推送。
 		if (weeklyRecords.length >= goal.weeklyTarget) {
 			const periodKey = dateKey(weekStart)
 			const existingGoalMessage = await db.collection(COLLECTIONS.messages)

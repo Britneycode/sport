@@ -17,12 +17,12 @@
     </view>
 
     <scroll-view scroll-y class="page-scroll">
-      <!-- Hero 今日训练卡片 -->
+      <!-- Hero 今日训练与本周计划卡片 -->
       <view class="hero-card" @click="openDetail(featuredCourse)">
         <image class="hero-bg" :src="heroImage" mode="aspectFill" @error="heroImage = PLACEHOLDER_COVER" />
         <view class="hero-overlay"></view>
         <view class="hero-content">
-          <view class="hero-kicker">精选课程</view>
+          <view class="hero-kicker">今日训练 · 第 {{ todayPlanDay }} 天</view>
           <view class="hero-title">{{ featuredCourse?.title || '课程加载中' }}</view>
           <view class="hero-meta">
             <view class="meta-item"><image class="icon" src="/static/icons/clock-white.png" /> {{ featuredCourse?.duration || 0 }} 分钟</view>
@@ -31,6 +31,15 @@
           </view>
           <view class="btn-primary btn-orange hero-btn">
             <image class="icon" src="/static/icons/play-white.png" /> 开始训练
+          </view>
+          <view class="hero-plan">
+            <view class="hero-plan-head">
+              <text class="hero-plan-label">本周计划</text>
+              <text class="hero-plan-num">{{ stats.weeklyCompleted }}/{{ stats.weeklyGoal }}</text>
+            </view>
+            <view class="hero-plan-track">
+              <view class="hero-plan-fill" :style="{ width: planProgress + '%' }"></view>
+            </view>
           </view>
         </view>
       </view>
@@ -77,8 +86,8 @@
         <view class="course-grid">
           <view v-for="item in recommendCourses" :key="item.id" class="card course-card" @click="openDetail(item)">
             <view class="course-image">
-              <image :src="item.image" mode="aspectFill" lazy-load @error="item.image = PLACEHOLDER_COVER" />
-              <view v-if="item.level" class="image-tag">{{ item.level }}</view>
+              <image :src="courseImageUrl(item)" mode="aspectFill" lazy-load @error="item.image = PLACEHOLDER_COVER" />
+              <view v-if="item.badge" class="image-tag">{{ item.badge }}</view>
               <view class="play-orb"><image class="icon" src="/static/icons/play-white.png" /></view>
             </view>
             <view class="course-copy">
@@ -103,10 +112,11 @@
             </view>
             <view class="trend">{{ stats.weekTrendText }}</view>
           </view>
+          <view v-if="activeBarCaption" class="chart-focus">{{ activeBarCaption }}</view>
           <view class="mini-chart">
-            <view v-for="(v, i) in stats.weekBars" :key="i" class="bar-wrap">
-              <view class="chart-bar" :style="{ height: v + '%' }" :class="{ highlight: i === stats.weekHighlight }"></view>
-              <view class="chart-label">{{ stats.weekLabels[i] }}</view>
+            <view v-for="(v, i) in stats.weekBars" :key="i" class="bar-wrap" @click="onSelectBar(i)">
+              <view class="chart-bar" :style="{ height: v + '%' }" :class="{ highlight: i === activeBarIndex }"></view>
+              <view class="chart-label" :class="{ active: i === activeBarIndex }">{{ stats.weekLabels[i] }}</view>
             </view>
           </view>
         </view>
@@ -122,6 +132,7 @@ import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
+import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 import ActiveSessionBar from '@/components/active-session-bar.vue'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
@@ -129,6 +140,9 @@ const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
 const statusBarHeight = ref(20)
 const recommendCourses = ref([])
+const coverUrlMap = ref({})
+const selectedBar = ref(-1)
+
 const EMPTY_STATS = {
   todayMinutes: 0,
   todayCalories: 0,
@@ -136,30 +150,41 @@ const EMPTY_STATS = {
   calorieTrend: '—',
   continuousDays: 0,
   streakDots: 0,
+  weeklyGoal: 5,
+  weeklyCompleted: 0,
   weekMinutes: 0,
   weekTrendText: '暂无上周数据',
   weekLabels: ['一', '二', '三', '四', '五', '六', '日'],
   weekBars: [8, 8, 8, 8, 8, 8, 8],
+  weekDailyMinutes: [0, 0, 0, 0, 0, 0, 0],
   weekHighlight: -1,
-  unreadCount: 0
+  unreadCount: 0,
+  activeSession: null
 }
 // 先用上次的结果占位，避免切回页面时先闪一排 0 再跳成真实数字
 const stats = ref({ ...EMPTY_STATS, ...(readStatsCache('home', store.userInfo?._id) || {}) })
 
+const courseImageUrl = (item) => pickMediaUrl(item && item.image, coverUrlMap.value) || PLACEHOLDER_COVER
+
 const loadRecommend = async () => {
   try {
     const { list } = await uniCloud.importObject('sport-course').getList()
-    recommendCourses.value = (list || []).slice(0, 2).map(item => ({
+    const mapped = (list || []).slice(0, 4).map(item => ({
       id: item._id,
       title: item.title || '未命名课程',
-      level: item.category || '',
+      badge: item.teacher || item.category || '',
       category: item.category || '',
       duration: Number(item.duration) || 0,
       calories: Number(item.calories) || 0,
       meta: `${item.duration || 0} 分钟 · ${item.calories || 0} 千卡`,
-      image: item.cover_images?.[0]?.url || PLACEHOLDER_COVER
+      image: item.cover_images?.[0] || PLACEHOLDER_COVER
     }))
-    heroImage.value = recommendCourses.value[0]?.image || PLACEHOLDER_COVER
+    coverUrlMap.value = await resolveCloudUrls(
+      mapped.map((item) => item.image),
+      coverUrlMap.value
+    )
+    recommendCourses.value = mapped
+    heroImage.value = courseImageUrl(mapped[0])
   } catch (e) {
     console.error('[sport-course] getList failed', e)
   }
@@ -190,7 +215,10 @@ onMounted(() => {
   loadRecommend()
 })
 
-onShow(loadStats)
+onShow(() => {
+  loadStats()
+  if (!recommendCourses.value.length) loadRecommend()
+})
 
 const now = new Date()
 const weekMap = ['日', '一', '二', '三', '四', '五', '六']
@@ -203,6 +231,32 @@ const greeting = computed(() => {
 
 const featuredCourse = computed(() => recommendCourses.value[0] || null)
 const heroImage = ref(PLACEHOLDER_COVER)
+
+const todayPlanDay = computed(() => {
+  const goal = Math.max(1, Number(stats.value.weeklyGoal) || 5)
+  const completed = Math.max(0, Number(stats.value.weeklyCompleted) || 0)
+  return Math.min(goal, completed + 1)
+})
+
+const planProgress = computed(() => {
+  const goal = Math.max(1, Number(stats.value.weeklyGoal) || 5)
+  const completed = Math.max(0, Number(stats.value.weeklyCompleted) || 0)
+  return Math.min(100, Math.round((completed / goal) * 100))
+})
+
+const activeBarIndex = computed(() => (selectedBar.value >= 0 ? selectedBar.value : stats.value.weekHighlight))
+
+const activeBarCaption = computed(() => {
+  const idx = activeBarIndex.value
+  if (idx < 0 || idx > 6) return ''
+  const label = stats.value.weekLabels?.[idx] || ''
+  const mins = Number(stats.value.weekDailyMinutes?.[idx]) || 0
+  return `周${label} · ${mins} 分钟`
+})
+
+const onSelectBar = (index) => {
+  selectedBar.value = index
+}
 
 const openDetail = (course) => {
   if (!course?.id) return
@@ -304,7 +358,7 @@ const onNotification = async () => {
 
 /* === Hero 卡片 === */
 .hero-card {
-  height: 780rpx;
+  height: 820rpx;
   position: relative;
   overflow: hidden;
   border-radius: 24rpx;
@@ -319,13 +373,13 @@ const onNotification = async () => {
 .hero-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 23, 58, 0.12), rgba(8, 23, 58, 0.9));
+  background: linear-gradient(180deg, rgba(8, 23, 58, 0.18), rgba(8, 23, 58, 0.92));
 }
 .hero-content {
   position: absolute;
   left: 40rpx;
   right: 40rpx;
-  bottom: 60rpx;
+  bottom: 44rpx;
 }
 .hero-kicker {
   display: inline-flex;
@@ -361,6 +415,37 @@ const onNotification = async () => {
 }
 .hero-btn {
   margin-top: 32rpx;
+}
+.hero-plan {
+  margin-top: 36rpx;
+  padding-top: 24rpx;
+  border-top: 2rpx solid rgba(255, 255, 255, 0.14);
+}
+.hero-plan-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 24rpx;
+  margin-bottom: 14rpx;
+}
+.hero-plan-label {
+  color: rgba(255, 255, 255, 0.78);
+}
+.hero-plan-num {
+  color: white;
+  font-weight: 700;
+}
+.hero-plan-track {
+  height: 10rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 255, 255, 0.18);
+  overflow: hidden;
+}
+.hero-plan-fill {
+  height: 100%;
+  border-radius: 999rpx;
+  background: var(--orange);
+  transition: width 0.3s ease;
 }
 
 /* === 指标数据 === */
@@ -509,13 +594,16 @@ const onNotification = async () => {
 
 /* === 图表卡片 === */
 .chart-card {
-  height: 452rpx;
   padding: 36rpx;
+  position: relative;
 }
 .chart-head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+}
+.chart-head .trend {
+  position: static;
 }
 .chart-value {
   font-size: 44rpx;
@@ -528,12 +616,18 @@ const onNotification = async () => {
   color: var(--muted);
   margin-left: 4rpx;
 }
+.chart-focus {
+  margin-top: 16rpx;
+  font-size: 22rpx;
+  color: var(--blue);
+  font-weight: 600;
+}
 .mini-chart {
   height: 232rpx;
   display: flex;
   align-items: flex-end;
   gap: 18rpx;
-  margin-top: 32rpx;
+  margin-top: 20rpx;
   padding-top: 16rpx;
   border-bottom: 2rpx solid var(--line);
 }
@@ -560,5 +654,9 @@ const onNotification = async () => {
   color: var(--muted);
   font-size: 18rpx;
   height: 20rpx;
+}
+.chart-label.active {
+  color: var(--blue);
+  font-weight: 700;
 }
 </style>
