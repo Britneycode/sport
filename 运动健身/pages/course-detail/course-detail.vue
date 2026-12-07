@@ -101,6 +101,12 @@
       <view class="bottom-placeholder"></view>
     </scroll-view>
 
+    <!-- 训后 AI 教练复盘（战报条，结束训练后异步出现） -->
+    <view v-if="aiLoading || aiComment" class="ai-review">
+      <text class="ai-review-label">AI 教练</text>
+      <text class="ai-review-text">{{ aiLoading ? '复盘生成中…' : aiComment }}</text>
+    </view>
+
     <!-- 底部固定操作栏 -->
     <view class="detail-bottom">
       <!-- 训练中显示本场已累计的消耗（每看完一个动作视频就加一份） -->
@@ -148,6 +154,7 @@ import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
+const aiApi = uniCloud.importObject('sport-ai', { customUI: true })
 
 const headerTop = ref(60)
 onMounted(() => {
@@ -174,6 +181,8 @@ const isFav = ref(false)
 const activeRecord = ref(null)
 const favoritePending = ref(false)
 const trainingPending = ref(false)
+const aiComment = ref('')
+const aiLoading = ref(false)
 const trainingLabel = computed(() => activeRecord.value ? '结束并保存' : '开始训练')
 // 开始训练后才允许看动作视频（训练时长与消耗要靠这条记录算）
 const trainingActive = computed(() => !!activeRecord.value)
@@ -419,6 +428,13 @@ const onTraining = async () => {
     activeRecord.value = null
     lessonCaloriesMap.value = {}
     uni.showToast({ title: `已保存 ${record.duration} 分钟 · ${record.calories} 千卡`, icon: 'none' })
+    // 战报落库后异步拉 AI 教练一句话复盘，不阻塞保存反馈
+    aiComment.value = ''
+    aiLoading.value = true
+    aiApi.reviewWorkout(record.id)
+      .then((res) => { aiComment.value = res?.comment || '' })
+      .catch((e) => { console.error('[sport-ai] reviewWorkout failed', e) })
+      .finally(() => { aiLoading.value = false })
   } catch (e) {
     console.error('[sport-user] training failed', e)
     uni.showToast({ title: e.errMsg || '训练记录保存失败', icon: 'none' })
@@ -444,6 +460,34 @@ const goBack = () => {
   padding: 32rpx;
 }
 .bottom-placeholder { height: 220rpx; }
+
+/* 训后 AI 教练复盘条 */
+.ai-review {
+  position: fixed;
+  left: 32rpx;
+  right: 32rpx;
+  bottom: 190rpx;
+  z-index: 15;
+  display: flex;
+  gap: 16rpx;
+  align-items: flex-start;
+  padding: 22rpx 26rpx;
+  border-radius: var(--radius);
+  background: rgba(37, 99, 235, 0.94);
+  color: white;
+  box-shadow: 0 12rpx 32rpx rgba(37, 99, 235, 0.28);
+}
+.ai-review-label {
+  flex-shrink: 0;
+  font-size: 22rpx;
+  font-weight: 700;
+  opacity: 0.85;
+  margin-top: 2rpx;
+}
+.ai-review-text {
+  font-size: 24rpx;
+  line-height: 1.5;
+}
 
 /* Hero */
 .detail-hero {

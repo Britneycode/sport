@@ -4,6 +4,8 @@
 
 1. **上传 DB Schema（只从一端传）**：`sport-ai-plans.schema.json` 已双端完全一致，在 HBuilderX 右键任一端的该文件 →「上传 DB Schema」。
 2. **上传部署云对象**：右键 `运动健身/uniCloud-aliyun/cloudfunctions/sport-ai` →「上传部署」。
+   > ⚠️ 本云对象的 `package.json` 用 `file:` 引用本地 `uni-id-common`（与 sport-course/sport-user 的空
+   > dependencies 不同），首次上传 HBuilderX 会先安装本地依赖，耗时稍长属正常。
 3. **配置环境变量（可选）**：在 uniCloud Web 控制台 → 云函数/云对象 → `sport-ai` → 环境变量添加：
    - `AI_API_KEY`：DeepSeek 或阿里云百炼 API Key
    - `AI_BASE_URL`（可选，默认 `https://api.deepseek.com/v1/chat/completions`）

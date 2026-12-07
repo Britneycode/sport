@@ -21,6 +21,7 @@ const CHECKS = [
   { name: '课程后台增强（记录页/重排/下拉）', script: 'check-course-admin.mjs' },
   { name: '后台搜索/筛选条件安全', script: 'check-admin-query-safety.mjs' },
   { name: 'Vue script 段语法', script: 'check-vue.mjs' },
+  { name: 'sport-ai 云对象与接线', script: 'check-sport-ai.mjs' },
 ];
 
 let failed = 0;

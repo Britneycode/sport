@@ -116,7 +116,7 @@ module.exports = {
       db
         .collection('sport-course')
         .where({ status: cmd.nin(['草稿', '已下架']) })
-        .field({ title: true, category: true, difficulty: true, duration: true, calories: true })
+        .field({ _id: true, title: true, category: true, difficulty: true, duration: true, calories: true })
         .limit(50)
         .get(),
       db.collection('sport-training-goals').where({ user_id: uid }).limit(1).get(),
@@ -147,7 +147,15 @@ module.exports = {
     try {
       const sys =
         '你是专业健身教练。只能从给定 courses 列表中挑选真实存在的 course_id 编排7天计划，严格输出 JSON：{"summary":"50字内本周策略","plan":[{"day":"周一","rest":false,"course_id":"xxx","course_title":"xxx","reason":"20字内理由"}]}，plan 必须包含周一到周日共7条。'
-      const user = JSON.stringify({ weeklyTarget, body, recentTitles, courses })
+      // 只给模型编排必需的字段，50 门课全字段塞进去既费 token 又稀释重点
+      const llmCourses = courses.map((c) => ({
+        _id: c._id,
+        title: c.title,
+        category: c.category,
+        duration: c.duration,
+        difficulty: c.difficulty
+      }))
+      const user = JSON.stringify({ weeklyTarget, body, recentTitles, courses: llmCourses })
       const raw = await callLLM(sys, user, true)
       if (raw) {
         const parsed = JSON.parse(raw)
