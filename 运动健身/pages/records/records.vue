@@ -8,7 +8,9 @@
           <view class="display-title">训练记录</view>
           <view class="subtitle">每一次坚持，都值得被记录</view>
         </view>
-        <view class="icon-action"><image class="icon" src="/static/icons/calendar-ink.png" /></view>
+        <view class="icon-action" @click="scrollToCalendar">
+          <image class="icon" src="/static/icons/calendar-ink.png" />
+        </view>
       </view>
     </view>
 
@@ -28,8 +30,8 @@
         </view>
       </view>
 
-      <!-- 四宫格统计 -->
-      <view class="stats-four">
+      <!-- 三列核心统计（对齐任务说明书：训练分钟 / 消耗千卡 / 连续打卡） -->
+      <view class="stats-three">
         <view>
           <text class="stats-num">{{ stats.monthMinutes }}</text>
           <text class="stats-label">训练分钟</text>
@@ -39,23 +41,9 @@
           <text class="stats-label">消耗千卡</text>
         </view>
         <view>
-          <text class="stats-num">{{ stats.longestStreak }}</text>
-          <text class="stats-label">最长连续</text>
+          <text class="stats-num">{{ stats.continuousDays }}</text>
+          <text class="stats-label">连续打卡</text>
         </view>
-        <view>
-          <text class="stats-num">{{ stats.weeklyCompleted }}</text>
-          <text class="stats-label">本周完成</text>
-        </view>
-      </view>
-
-      <!-- 打卡按钮 -->
-      <view
-        class="checkin-button"
-        :class="{ checked: calendar.checked, pending: checkinPending }"
-        @click="toggleCheckin"
-      >
-        <image class="icon" src="/static/icons/check-white.png" />
-        {{ calendar.checked ? '今日已打卡' : '完成今日打卡' }}
       </view>
 
       <!-- 打卡日历 -->
@@ -73,22 +61,42 @@
             v-for="n in calendar.daysInMonth"
             :key="n"
             class="date-cell"
-            :class="{ done: calendar.doneDates.includes(n), today: n === calendar.today }"
+            :class="{
+              done: calendar.doneDates.includes(n),
+              today: n === calendar.today,
+              selected: n === selectedDay && n !== calendar.today
+            }"
+            @click="onSelectDay(n)"
           >
             <text class="date-num">{{ n }}</text>
-            <text v-if="calendar.doneDates.includes(n)" class="check-mark">✓</text>
+            <view v-if="calendar.doneDates.includes(n)" class="check-mark">✓</view>
           </view>
         </view>
+        <view v-if="selectedDayHint" class="calendar-hint">{{ selectedDayHint }}</view>
       </view>
 
       <!-- 最近训练 -->
       <view class="section-title">
         <view class="title-lg">最近训练</view>
-        <view class="text-action">云端记录</view>
+        <view class="text-action" @click="toggleShowAll">
+          {{ showAll ? '收起' : '查看全部' }}
+          <image v-if="!showAll" class="icon" src="/static/icons/chevron-blue.png" />
+        </view>
       </view>
       <view v-if="records.length" class="timeline">
-        <view v-for="item in records" :key="item.id" class="record-item">
-          <image :src="item.image || PLACEHOLDER_COVER" mode="aspectFill" class="record-img" lazy-load @error="item.image = PLACEHOLDER_COVER" />
+        <view
+          v-for="item in records"
+          :key="item.id"
+          class="record-item"
+          @click="openCourse(item)"
+        >
+          <image
+            :src="recordImageUrl(item)"
+            mode="aspectFill"
+            class="record-img"
+            lazy-load
+            @error="item.image = PLACEHOLDER_COVER"
+          />
           <view class="record-item-copy">
             <view class="meta">{{ item.time }}</view>
             <view class="title-md">{{ item.name }}</view>
@@ -101,6 +109,18 @@
 
       <view class="bottom-placeholder"></view>
     </scroll-view>
+
+    <!-- 底部固定打卡操作条 -->
+    <view class="checkin-bar">
+      <view
+        class="checkin-button"
+        :class="{ checked: calendar.checked, pending: checkinPending }"
+        @click="toggleCheckin"
+      >
+        <image class="icon" src="/static/icons/check-white.png" />
+        {{ calendar.checked ? '今日已打卡' : '完成今日打卡' }}
+      </view>
+    </view>
   </view>
 </template>
 
@@ -109,6 +129,7 @@ import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
+import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -136,21 +157,36 @@ const EMPTY_STATS = {
   monthComparison: '与上月同期持平',
   monthGoalPercent: 0,
   monthGoal: 0,
+  continuousDays: 0,
   longestStreak: 0,
-  weeklyCompleted: 0
+  weeklyCompleted: 0,
+  recentTotal: 0
 }
 // 先用上次的结果占位，避免切回页面时先闪 0 再跳成真实数字
 const cached = readStatsCache('records', store.userInfo?._id) || {}
 const stats = ref({ ...EMPTY_STATS, ...cached })
 const records = ref(cached.recent || [])
+const coverUrlMap = ref({})
 const checkinPending = ref(false)
+const showAll = ref(false)
+const selectedDay = ref(now.getDate())
 
 const ringBackground = computed(() => {
   const angle = Math.round(stats.value.monthGoalPercent * 3.6)
   return `conic-gradient(var(--orange) 0deg ${angle}deg, rgba(255, 255, 255, 0.16) ${angle}deg 360deg)`
 })
 
+const selectedDayHint = computed(() => {
+  const day = selectedDay.value
+  if (!day) return ''
+  const done = calendar.value.doneDates.includes(day)
+  const label = day === calendar.value.today ? '今天' : `${calendar.value.month}月${day}日`
+  return done ? `${label} · 已完成打卡` : `${label} · 暂无打卡记录`
+})
+
 const formatNumber = (value) => Number(value || 0).toLocaleString('zh-CN')
+
+const recordImageUrl = (item) => pickMediaUrl(item && item.image, coverUrlMap.value) || PLACEHOLDER_COVER
 
 const loadRecords = async () => {
   const uid = store.userInfo?._id
@@ -160,7 +196,8 @@ const loadRecords = async () => {
     return
   }
   try {
-    const data = await userApi.getRecords()
+    const limit = showAll.value ? 50 : 5
+    const data = await userApi.getRecords(limit)
     calendar.value = {
       year: data.year,
       month: data.month,
@@ -177,12 +214,17 @@ const loadRecords = async () => {
       monthComparison: data.monthComparison,
       monthGoalPercent: data.monthGoalPercent,
       monthGoal: data.monthGoal,
+      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
       longestStreak: data.longestStreak,
-      weeklyCompleted: data.weeklyCompleted
+      weeklyCompleted: data.weeklyCompleted,
+      recentTotal: data.recentTotal ?? (data.recent || []).length
     }
     records.value = data.recent || []
-    // 连 recent 一起存：切回页面时列表也不用从空再长出来
-    writeStatsCache('records', uid, { ...stats.value, recent: records.value })
+    coverUrlMap.value = await resolveCloudUrls(
+      records.value.map((item) => item.image),
+      coverUrlMap.value
+    )
+    writeStatsCache('records', uid, { ...stats.value, recent: records.value.slice(0, 5) })
   } catch (e) {
     console.error('[sport-user] getRecords failed', e)
     uni.showToast({ title: e.errMsg || '训练记录加载失败', icon: 'none' })
@@ -190,6 +232,24 @@ const loadRecords = async () => {
 }
 
 onShow(loadRecords)
+
+const onSelectDay = (day) => {
+  selectedDay.value = day
+}
+
+const scrollToCalendar = () => {
+  selectedDay.value = calendar.value.today
+}
+
+const toggleShowAll = async () => {
+  showAll.value = !showAll.value
+  await loadRecords()
+}
+
+const openCourse = (item) => {
+  if (!item || !item.courseId) return
+  uni.navigateTo({ url: `/pages/course-detail/course-detail?id=${encodeURIComponent(item.courseId)}` })
+}
 
 const toggleCheckin = async () => {
   if (checkinPending.value || !store.userInfo?._id) return
@@ -218,7 +278,7 @@ const toggleCheckin = async () => {
   flex: 1;
   padding: 0 32rpx 0;
 }
-.bottom-placeholder { height: 200rpx; }
+.bottom-placeholder { height: 220rpx; }
 
 /* 导航栏 */
 .nav-bar {
@@ -326,21 +386,21 @@ const toggleCheckin = async () => {
   margin-top: 4rpx;
 }
 
-/* 四宫格统计 */
-.stats-four {
+/* 三列核心统计 */
+.stats-three {
   display: flex;
   background: var(--surface);
   border: 2rpx solid var(--line);
   border-radius: var(--radius);
   padding: 36rpx 12rpx;
-  margin: 32rpx 0 48rpx;
+  margin: 32rpx 0 40rpx;
 }
-.stats-four view {
+.stats-three view {
   flex: 1;
   text-align: center;
   border-right: 2rpx solid var(--line);
 }
-.stats-four view:last-child { border-right: none; }
+.stats-three view:last-child { border-right: none; }
 .stats-num {
   display: block;
   font-size: 36rpx;
@@ -380,8 +440,8 @@ const toggleCheckin = async () => {
   background: var(--surface);
   border: 2rpx solid var(--line);
   border-radius: var(--radius);
-  padding: 32rpx 16rpx;
-  margin-bottom: 48rpx;
+  padding: 32rpx 16rpx 24rpx;
+  margin-bottom: 44rpx;
 }
 .week-row {
   display: flex;
@@ -421,13 +481,37 @@ const toggleCheckin = async () => {
   background: var(--blue-soft);
   font-weight: 700;
 }
+.date-cell.selected .date-num {
+  border: 2rpx solid var(--blue);
+}
 .date-cell.today .date-num {
   color: white;
   background: var(--orange);
   font-weight: 700;
 }
-.date-cell.today.check-mark {
-  display: none;
+.check-mark {
+  position: absolute;
+  right: 8rpx;
+  bottom: 8rpx;
+  width: 24rpx;
+  height: 24rpx;
+  border-radius: 50%;
+  background: var(--blue);
+  color: white;
+  font-size: 16rpx;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 0 3rpx var(--surface);
+}
+.calendar-hint {
+  margin-top: 20rpx;
+  padding-top: 16rpx;
+  border-top: 2rpx solid var(--line);
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--muted);
 }
 
 /* 时间线 */
@@ -474,13 +558,22 @@ const toggleCheckin = async () => {
   flex-shrink: 0;
 }
 
-/* 打卡按钮 */
+/* 底部固定打卡操作条 */
+.checkin-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
+  background: rgba(246, 248, 252, 0.96);
+  backdrop-filter: blur(20rpx);
+}
 .checkin-button {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 16rpx;
-  margin: 0 0 48rpx;
   padding: 26rpx;
   color: white;
   background: var(--orange);
