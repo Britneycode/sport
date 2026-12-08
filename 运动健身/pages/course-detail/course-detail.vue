@@ -231,7 +231,7 @@ const session = useWorkoutSession({
 })
 const onReportClose = () => {
   reportVisible.value = false
-  getCourseInfo()
+  loadCourseState()
 }
 
 const mapCourse = (item) => ({
