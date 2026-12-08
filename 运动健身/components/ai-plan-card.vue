@@ -10,7 +10,10 @@
       </view>
     </view>
 
-    <scroll-view v-if="plan.length" class="day-scroll" scroll-x :show-scrollbar="false">
+    <view v-if="loadError" class="ai-fallback">
+      <text class="ai-fallback-text">AI 教练暂不可用，请稍后再试</text>
+    </view>
+    <scroll-view v-else-if="plan.length" class="day-scroll" scroll-x :show-scrollbar="false">
       <view class="day-list">
         <view
           v-for="(item, idx) in plan"
@@ -36,6 +39,7 @@ const aiApi = uniCloud.importObject('sport-ai', { customUI: true })
 const loading = ref(false)
 const summary = ref('')
 const plan = ref([])
+const loadError = ref(false)
 const todayIdx = (new Date().getDay() + 6) % 7 // 周一=0 .. 周日=6
 
 const generate = async (force = false) => {
@@ -51,6 +55,8 @@ const generate = async (force = false) => {
     plan.value = Array.isArray(res?.plan) ? res.plan : []
   } catch (e) {
     console.error('[sport-ai] getWeeklyPlan failed', e)
+    // FC 挂了时不只弹 toast，卡片本身显示兜底文案，避免一片空白
+    loadError.value = true
     uni.showToast({ title: e?.errMsg || '计划生成失败，请稍后重试', icon: 'none' })
   } finally {
     loading.value = false
@@ -107,6 +113,18 @@ onMounted(() => {
 }
 .ai-btn.disabled {
   opacity: 0.6;
+}
+.ai-fallback {
+  margin-top: 20rpx;
+  padding: 28rpx;
+  border-radius: 20rpx;
+  background: #f8fafc;
+  border: 2rpx solid #e2e8f0;
+  text-align: center;
+}
+.ai-fallback-text {
+  font-size: 24rpx;
+  color: #64748b;
 }
 .day-scroll {
   margin-top: 20rpx;

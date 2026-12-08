@@ -17,6 +17,9 @@
     </view>
 
     <scroll-view scroll-y class="page-scroll">
+      <!-- 云端不可用时的离线提示（配额耗尽/断网时给用户一个交代，不是空白页） -->
+      <view v-if="offline" class="offline-banner">云端服务暂不可用，展示的是本地缓存数据</view>
+
       <!-- Hero 今日训练与本周计划卡片 -->
       <view class="hero-card" @click="openDetail(featuredCourse)">
         <image class="hero-bg" :src="heroImage" mode="aspectFill" @error="heroImage = PLACEHOLDER_COVER" />
@@ -86,7 +89,8 @@
           <view class="title-lg">为你推荐</view>
           <view class="text-action" @click="openCourses">查看全部 <image class="icon" src="/static/icons/chevron-blue.png" /></view>
         </view>
-        <view class="course-grid">
+        <view v-if="recommendError" class="course-empty">课程加载失败，请稍后重试</view>
+        <view v-else class="course-grid">
           <view v-for="item in recommendCourses" :key="item.id" class="card course-card" @click="openDetail(item)">
             <view class="course-image">
               <image :src="courseImageUrl(item)" mode="aspectFill" lazy-load @error="item.image = PLACEHOLDER_COVER" />
@@ -144,6 +148,8 @@ const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
 const statusBarHeight = ref(20)
 const recommendCourses = ref([])
+const recommendError = ref(false)
+const offline = ref(false)
 const coverUrlMap = ref({})
 const selectedBar = ref(-1)
 
@@ -191,6 +197,8 @@ const loadRecommend = async () => {
     heroImage.value = courseImageUrl(mapped[0])
   } catch (e) {
     console.error('[sport-course] getList failed', e)
+    recommendError.value = true
+    offline.value = true
   }
 }
 
@@ -206,6 +214,8 @@ const loadStats = async () => {
     writeStatsCache('home', uid, stats.value)
   } catch (e) {
     console.error('[sport-user] getHome failed', e)
+    // stats 保留 stats-cache 的首帧占位，不清空 —— 云端挂了用户也能看到上次的数据
+    offline.value = true
     uni.showToast({ title: e.errMsg || '首页数据加载失败', icon: 'none' })
   }
 }
@@ -359,6 +369,26 @@ const onNotification = async () => {
   top: 22rpx;
   right: 22rpx;
   box-shadow: 0 0 0 4rpx white;
+}
+
+/* === 离线提示横幅 === */
+.offline-banner {
+  margin-top: 20rpx;
+  padding: 16rpx 24rpx;
+  border-radius: var(--radius);
+  background: #fff7ed;
+  border: 2rpx solid #fed7aa;
+  color: #c2410c;
+  font-size: 22rpx;
+  text-align: center;
+}
+
+/* === 课程加载失败兜底 === */
+.course-empty {
+  padding: 60rpx 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 26rpx;
 }
 
 /* === Hero 卡片 === */
