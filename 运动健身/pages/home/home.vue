@@ -134,7 +134,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
+import { readStatsCache, writeStatsCache, throttledFetch } from '@/common/stats-cache.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 import ActiveSessionBar from '@/components/active-session-bar.vue'
 import AiPlanCard from '@/components/ai-plan-card.vue'
@@ -220,7 +220,8 @@ onMounted(() => {
 })
 
 onShow(() => {
-  loadStats()
+  // 60 秒内重复切回首页不重复打云函数（配额保护），首帧缓存已经占位
+  throttledFetch('home', loadStats)
   if (!recommendCourses.value.length) loadRecommend()
 })
 

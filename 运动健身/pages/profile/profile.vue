@@ -180,7 +180,7 @@ import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store, mutations } from '@/uni_modules/uni-id-pages/common/store.js'
 import { displayNameOf } from '@/common/display-name.js'
-import { readStatsCache, writeStatsCache, clearStatsCache } from '@/common/stats-cache.js'
+import { readStatsCache, writeStatsCache, clearStatsCache, throttledFetch } from '@/common/stats-cache.js'
 
 const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -312,7 +312,8 @@ onMounted(() => {
   if (menuTop) headerTop.value = menuTop
 })
 
-onShow(loadProfileState)
+// 60 秒内重复切回不重复打云函数（配额保护）
+onShow(() => { throttledFetch('profile', loadProfileState) })
 
 const onSettings = () => {
   if (!isLoggedIn.value) {

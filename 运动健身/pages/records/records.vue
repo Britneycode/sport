@@ -128,7 +128,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { readStatsCache, writeStatsCache } from '@/common/stats-cache.js'
+import { readStatsCache, writeStatsCache, throttledFetch } from '@/common/stats-cache.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
@@ -231,7 +231,8 @@ const loadRecords = async () => {
   }
 }
 
-onShow(loadRecords)
+// 60 秒内重复切回不重复打云函数（配额保护）；「查看全部」等主动操作不走节流
+onShow(() => { throttledFetch('records', loadRecords) })
 
 const onSelectDay = (day) => {
   selectedDay.value = day

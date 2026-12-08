@@ -16,6 +16,32 @@ const PREFIX = 'sport-stats-cache:'
 
 const keyOf = (scope, uid) => `${PREFIX}${scope}:${uid || 'guest'}`
 
+// ---- onShow 拉取节流 ----
+// tabBar 页面每次切回都触发 onShow，而 home / records / profile 的 onShow 全都直接打云对象。
+// 开发期（改代码热重载 + 来回切 tab）一晚上能打几百次 FC 调用，是把月度调用配额耗光的主力。
+// 这里给每个页面一个最小间隔：距上次成功拉取不足 THROTTLE_MS 时跳过本次，直接用首帧缓存。
+// 注意：只挡「onShow 的重复刷新」，用户主动操作（打卡、展开全部、换一版）不走这里，永远实时。
+const THROTTLE_MS = 60 * 1000
+const lastFetchAt = {}
+
+/**
+ * 节流执行：距同 scope 上次执行不足 THROTTLE_MS 时跳过并返回 false，否则执行并返回 true。
+ * @param {string} scope 页面标识，如 'home' / 'records' / 'profile'
+ * @param {() => void} fn 真正的拉取函数
+ * @param {number} [now] 当前时间戳（测试可注入）
+ */
+export function throttledFetch(scope, fn, now = Date.now()) {
+  if (now - (lastFetchAt[scope] || 0) < THROTTLE_MS) return false
+  lastFetchAt[scope] = now
+  fn()
+  return true
+}
+
+/** 测试用：清掉节流计时，不影响线上。 */
+export function resetThrottle() {
+  for (const key of Object.keys(lastFetchAt)) delete lastFetchAt[key]
+}
+
 /**
  * 读缓存。没有、读失败、结构不对都返回 null，调用方原样用默认值。
  * @param {string} scope 页面标识，如 'home' / 'records' / 'profile'
