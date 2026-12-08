@@ -180,7 +180,7 @@ import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store, mutations } from '@/uni_modules/uni-id-pages/common/store.js'
 import { displayNameOf } from '@/common/display-name.js'
-import { readStatsCache, writeStatsCache, clearStatsCache, throttledFetch } from '@/common/stats-cache.js'
+import { readStatsCache, writeStatsCache, clearStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
 
 const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -314,6 +314,12 @@ onMounted(() => {
 
 // 60 秒内重复切回不重复打云函数（配额保护）
 onShow(() => { throttledFetch('profile', loadProfileState) })
+
+// 登录成功后强制刷新：onShow 被节流挡住时，靠这个事件保证能看到最新登录态
+uni.$on('uni-id-pages-login-success', () => {
+  resetThrottle()
+  loadProfileState()
+})
 
 const onSettings = () => {
   if (!isLoggedIn.value) {
