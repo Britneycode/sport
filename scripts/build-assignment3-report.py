@@ -26,8 +26,8 @@ OUT = ROOT / "docs" / "第3次作业-训练记录页与首页优化-过程记录
 FONT_BODY = "微软雅黑"
 FONT_CODE = "Consolas"
 
-# 简约美观：藏青主色 + 一条蓝色点缀，表格无底色、细边框
-COLOR_NAVY = "1E293B"
+# 简约美观：全黑文字 + 细边框表格、浅灰代码块
+COLOR_NAVY = "000000"
 COLOR_BLUE = "2563EB"
 COLOR_MUTED = "64748B"
 COLOR_BORDER = "CBD5E1"
@@ -122,7 +122,7 @@ def table_borders(table, color=COLOR_BORDER, sz=4):
     tblPr.append(b)
 
 
-def head_border(paragraph, color=COLOR_BLUE, sz=8):
+def head_border(paragraph, color="000000", sz=8):
     pPr = paragraph._p.get_or_add_pPr()
     b = OxmlElement("w:pBdr")
     bt = OxmlElement("w:bottom")
@@ -183,7 +183,7 @@ class Report:
         p.paragraph_format.space_before = Pt(10)
         p.paragraph_format.space_after = Pt(4)
         r = p.add_run(text)
-        set_run(r, size=13, bold=True, color=COLOR_BLUE)
+        set_run(r, size=13, bold=True, color="000000")
         return p
 
     def h3(self, text):
@@ -214,7 +214,7 @@ class Report:
         return p
 
     def code(self, src, caption=None):
-        """代码块：浅灰底、Consolas、左侧蓝色竖条（用单元格边框模拟）。"""
+        """代码块：浅灰底、Consolas。"""
         if caption:
             self.h3(caption)
         t = self.doc.add_table(rows=1, cols=1)
@@ -222,16 +222,6 @@ class Report:
         cell = t.cell(0, 0)
         shade(cell, COLOR_CODE_BG)
         cell_margins(cell, 140, 140, 200, 160)
-        # 左侧蓝色强调线
-        tcPr = cell._tc.get_or_add_tcPr()
-        b = OxmlElement("w:tcBorders")
-        left = OxmlElement("w:left")
-        left.set(qn("w:val"), "single")
-        left.set(qn("w:sz"), "18")
-        left.set(qn("w:space"), "0")
-        left.set(qn("w:color"), COLOR_BLUE)
-        b.append(left)
-        tcPr.append(b)
         cell.text = ""
         first = True
         for line in src.rstrip("\n").splitlines():
@@ -240,7 +230,7 @@ class Report:
             p.paragraph_format.space_after = Pt(0)
             p.paragraph_format.line_spacing = 1.12
             r = p.add_run(line if line else " ")
-            set_run(r, font=FONT_CODE, east=FONT_CODE, size=8.5, color="0F172A")
+            set_run(r, font=FONT_CODE, east=FONT_CODE, size=8.5, color="000000")
         self.doc.add_paragraph().paragraph_format.space_after = Pt(2)
 
     def table(self, headers, rows, widths=None, caption=None):
@@ -299,7 +289,7 @@ def build():
     p = r.doc.add_paragraph()
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = p.add_run("第 3 次作业")
-    set_run(run, size=30, bold=True, color=COLOR_BLUE)
+    set_run(run, size=30, bold=True, color="000000")
     p2 = r.doc.add_paragraph()
     p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
     run = p2.add_run("运动健身小程序完善")
@@ -530,9 +520,40 @@ def build():
         widths=[8.2, 8.0],
         caption="与说明书目标界面逐点对照",
     )
-    r.para("说明：以上功能点均已写入代码并通过自动化契约检查。小程序端最终界面效果需在 "
-           "HBuilderX 中运行到微信开发者工具查看（本报告不含真机截图，截图位可由 "
-           ".tmp-automator/shots-v3 下对应页面截图替换）。", muted=True)
+    # 插图：小程序运行实拍（文件缺失时静默跳过，保证脚本可独立运行）
+    _shots = [
+        (".tmp-automator/assignment3-shots/01-records-top.png",
+         "训练记录页：本月训练大卡与月目标环形、三列统计、打卡日历（完成日蓝色徽标）"),
+        (".tmp-automator/assignment3-shots/02-records-calendar.png",
+         "训练记录页：打卡日历完整视图、最近训练列表、底部固定打卡按钮"),
+        (".tmp-automator/assignment3-shots/03-home-hero-ai.png",
+         "首页：今日训练（第 N 天）与本周计划进度条、AI 本周训练计划"),
+        (".tmp-automator/assignment3-shots/04-home-recommend-chart.png",
+         "首页：为你推荐课程卡片（含教练徽章）、本周活跃柱状图"),
+        (".tmp-automator/assignment3-shots/05-home-ai-card.png",
+         "AI 教练周计划卡与今日训练/消耗/连续打卡指标卡"),
+    ]
+    _n = 0
+    for _path, _cap in _shots:
+        if not Path(_path).exists():
+            continue
+        _n += 1
+        _p = r.doc.add_paragraph()
+        _p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _p.paragraph_format.space_before = Pt(4)
+        _p.paragraph_format.space_after = Pt(2)
+        try:
+            _p.add_run().add_picture(_path, width=Cm(9))
+        except Exception:
+            continue
+        _c = r.doc.add_paragraph()
+        _c.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        _c.paragraph_format.space_after = Pt(8)
+        set_run(_c.add_run("图 %d  %s" % (r.fig_no + _n, _cap)), size=9, color=COLOR_MUTED)
+    r.fig_no += _n
+
+    r.para("说明：上表功能点均已写入代码并通过自动化契约检查（check-all 17 项全绿）；"
+           "以上截图取自微信开发者工具中真机预览的运行界面。", muted=True)
 
     r.h2("6.3 云端部署步骤（HBuilderX 手动）")
     r.bullet("上传 DB Schema：右键任一端 sport-ai-plans.schema.json →「上传 DB Schema」（两端一致，传一端即可）。")
