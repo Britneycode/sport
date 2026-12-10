@@ -1,0 +1,22 @@
+[
+  {
+    "IndexName": "user_date",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "user_id", "Direction": "1" },
+        { "Name": "date", "Direction": "1" }
+      ],
+      "MgoIsUnique": true
+    }
+  },
+  {
+    "IndexName": "user_date_desc",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "user_id", "Direction": "1" },
+        { "Name": "date", "Direction": "-1" }
+      ],
+      "MgoIsUnique": false
+    }
+  }
+]
