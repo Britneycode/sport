@@ -232,16 +232,7 @@ const session = useWorkoutSession({
       [String(idx)]: Number(data && data.lesson && data.lesson.calories) || 0
     }
   },
-  onOpenLesson: (phase, index) => onPlayLesson(phase, index),
-  onFinished: (report) => {
-    reportData.value = {
-      duration: report.duration,
-      calories: report.calories,
-      doneLessons: report.doneLessons,
-      totalLessons: report.totalLessons
-    }
-    reportVisible.value = true
-  }
+  onOpenLesson: (phase, index) => onPlayLesson(phase, index)
 })
 const onReportClose = () => {
   reportVisible.value = false
@@ -432,8 +423,8 @@ const onLessonEnded = async () => {
   const index = playingIndex.value
   if (index < 0 || !activeRecord.value?.id) return
   // 播完交给跟练状态机：记账（内部去重）、自动休息连播下一个、全部完成时开报告。
-  await session.handleEnded(index)
-  if (session.allDone.value) return
+  const ended = await session.handleEnded(index)
+  if (ended?.allDone) return
   // 状态机未接管（未训练中或未触发）时退回原有兜底记账。
   if (lessonDone(index)) return
   try {

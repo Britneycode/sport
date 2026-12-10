@@ -235,7 +235,7 @@ import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { resetThrottle } from '@/common/stats-cache.js'
+import { resetThrottle, throttledFetch } from '@/common/stats-cache.js'
 
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
@@ -360,7 +360,7 @@ const loadPlans = async () => {
 }
 
 onShow(() => {
-  loadPlans()
+  throttledFetch('training-plan', loadPlans)
 })
 
 const goBack = () => {
