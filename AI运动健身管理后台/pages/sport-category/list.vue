@@ -61,7 +61,7 @@
           <text class="kbd-shortcut-item"><text class="kbd-hint">J</text><text class="kbd-hint">K</text> 移动行</text>
           <text class="kbd-shortcut-item"><text class="kbd-hint">Enter</text> 编辑选中行</text>
           <text class="kbd-shortcut-item"><text class="kbd-hint">N</text> 新增分类</text>
-          <text class="kbd-shortcut-item"><text class="kbd-hint">⌘K</text> 指令面板</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">{{ modKeyLabel }}+K</text> 指令面板</text>
         </view>
         <view class="uni-pagination-box">
           <uni-pagination show-picker :page-size="50" :current="pageCurrent" :total="pageTotal" @change="onPageChanged" />
@@ -96,8 +96,8 @@
 
 <script setup>
 import { ref } from 'vue';
-import { onReady, onUnload } from '@dcloudio/uni-app';
-import { bindAdminKeys, focusSearchSelector } from '@/js_sdk/uni-admin/keyboard.js';
+import { onHide, onReady, onShow, onUnload } from '@dcloudio/uni-app';
+import { bindAdminKeys, focusSearchSelector, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
 const db = uniCloud.database();
 const udb = ref(null);
@@ -273,37 +273,40 @@ const confirmDelete = (item) => {
   });
 };
 
-const unbindKeys = bindAdminKeys({
-  onSearchFocus: () => focusSearchSelector(),
-  onNextRow: () => {
-    if (popupOpen.value || !rowsData.value.length) return;
-    activeRowIndex.value = Math.min(rowsData.value.length - 1, activeRowIndex.value + 1);
-  },
-  onPrevRow: () => {
-    if (popupOpen.value || !rowsData.value.length) return;
-    activeRowIndex.value = activeRowIndex.value <= 0 ? 0 : activeRowIndex.value - 1;
-  },
-  onEnterRow: () => {
-    if (popupOpen.value) return false;
-    const item = rowsData.value[activeRowIndex.value];
-    if (!item) return false;
-    openForm('edit', item);
-    return true;
-  },
-  onNew: () => {
-    if (!popupOpen.value) openForm('add');
-  },
-  onRefresh: () => {
-    if (!popupOpen.value) loadData();
-  },
-  onEscape: () => {
-    if (popupOpen.value) {
-      closeForm();
-    } else {
-      activeRowIndex.value = -1;
-    }
-  },
-});
+let unbindKeys = null;
+
+const bindKeys = () =>
+  bindAdminKeys({
+    onSearchFocus: () => focusSearchSelector(),
+    onNextRow: () => {
+      if (popupOpen.value || !rowsData.value.length) return;
+      activeRowIndex.value = Math.min(rowsData.value.length - 1, activeRowIndex.value + 1);
+    },
+    onPrevRow: () => {
+      if (popupOpen.value || !rowsData.value.length) return;
+      activeRowIndex.value = activeRowIndex.value <= 0 ? 0 : activeRowIndex.value - 1;
+    },
+    onEnterRow: () => {
+      if (popupOpen.value) return false;
+      const item = rowsData.value[activeRowIndex.value];
+      if (!item) return false;
+      openForm('edit', item);
+      return true;
+    },
+    onNew: () => {
+      if (!popupOpen.value) openForm('add');
+    },
+    onRefresh: () => {
+      if (!popupOpen.value) loadData();
+    },
+    onEscape: () => {
+      if (popupOpen.value) {
+        closeForm();
+      } else {
+        activeRowIndex.value = -1;
+      }
+    },
+  });
 
 const onCmd = (payload) => {
   if (!payload) return;
@@ -312,12 +315,26 @@ const onCmd = (payload) => {
 };
 uni.$on('admin:cmd', onCmd);
 
+onShow(() => {
+  unbindKeys = bindKeys();
+});
+
+onHide(() => {
+  if (unbindKeys) {
+    unbindKeys();
+    unbindKeys = null;
+  }
+});
+
 onReady(() => {
   udb.value && udb.value.loadData();
 });
 
 onUnload(() => {
-  unbindKeys();
+  if (unbindKeys) {
+    unbindKeys();
+    unbindKeys = null;
+  }
   uni.$off('admin:cmd', onCmd);
 });
 </script>

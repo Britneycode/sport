@@ -9,9 +9,17 @@ const isEditableTarget = (target) => {
   return false;
 };
 
+// 快捷键提示里的修饰键：Mac 显示 ⌘，其他平台显示 Ctrl
+export const modKeyLabel = (() => {
+  if (typeof navigator === 'undefined') return 'Ctrl';
+  const platform = navigator.platform || navigator.userAgent || '';
+  return /Mac|iPhone|iPad|iPod/i.test(platform) ? '⌘' : 'Ctrl';
+})();
+
 /**
  * Bind standard admin list keyboard shortcuts (H5 only).
- * Returns an unbind function to call in onUnload / beforeUnmount.
+ * Returns an unbind function; bind in onShow and unbind in onHide so a
+ * hidden page left in the uni-app page stack cannot answer shortcuts.
  *
  * Supported keys:
  *  - '/'           : focus search input
@@ -28,17 +36,10 @@ export function bindAdminKeys(handlers = {}) {
   if (typeof window === 'undefined') return () => {};
 
   const onKeyDown = (e) => {
-    if (window.__SPORT_CMD_PALETTE_OPEN__) return;
+    if (e.defaultPrevented || window.__SPORT_CMD_PALETTE_OPEN__) return;
 
     const key = e.key;
     const mod = e.metaKey || e.ctrlKey;
-
-    if (mod && key.toLowerCase() === 'z' && !e.shiftKey && handlers.onUndo) {
-      if (handlers.onUndo(e) === true) {
-        e.preventDefault();
-      }
-      return;
-    }
 
     if (mod && key.toLowerCase() === 's' && handlers.onSave) {
       e.preventDefault();
@@ -51,7 +52,17 @@ export function bindAdminKeys(handlers = {}) {
       return;
     }
 
-    if (mod || e.altKey || isEditableTarget(e.target)) return;
+    // 输入态交还浏览器原生行为（含 Ctrl/Cmd+Z 撤销文字）
+    if (isEditableTarget(e.target)) return;
+
+    if (mod && key.toLowerCase() === 'z' && !e.shiftKey && handlers.onUndo) {
+      if (handlers.onUndo(e) === true) {
+        e.preventDefault();
+      }
+      return;
+    }
+
+    if (mod || e.altKey) return;
 
     if (key === '/' && handlers.onSearchFocus) {
       e.preventDefault();

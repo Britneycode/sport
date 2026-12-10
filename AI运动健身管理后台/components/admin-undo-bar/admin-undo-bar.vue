@@ -5,7 +5,7 @@
       <view class="admin-undo-actions">
         <button class="admin-undo-btn" @click="onUndo">
           撤销
-          <text class="admin-undo-kbd">⌘Z</text>
+          <text class="admin-undo-kbd">{{ modKeyLabel }}Z</text>
         </button>
       </view>
     </view>
@@ -16,8 +16,13 @@
 </template>
 
 <script>
+import { modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
+
 export default {
   name: 'AdminUndoBar',
+  data() {
+    return { modKeyLabel };
+  },
   props: {
     visible: { type: Boolean, default: false },
     message: { type: String, default: '' },

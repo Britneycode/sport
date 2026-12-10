@@ -24,7 +24,7 @@
         <!-- #ifdef H5 -->
         <view class="cmd-trigger navbar-right-item-gap" @click="openCommandPalette">
           <text class="cmd-trigger-text">搜索或跳转...</text>
-          <text class="kbd-hint">⌘K</text>
+          <text class="kbd-hint">{{ modKeyLabel }}K</text>
         </view>
 
         <view v-if="logs.length" @click="showErrorLogs" class="menu-item debug pointer navbar-right-item-gap">
@@ -108,6 +108,7 @@
   import { mutations as uniIdMutations, store as uniIdStore } from '@/uni_modules/uni-id-pages/common/store.js';
   import errorLog from '@/windows/components/error-log.vue';
   import AdminCommandPalette from '@/components/admin-command-palette/admin-command-palette.vue';
+  import { modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
   import config from '@/admin.config.js';
 
   const props = defineProps({

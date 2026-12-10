@@ -3,7 +3,7 @@
     <course-form ref="formRef" mode="add" draft-key="sport-course:draft:add" />
     <view class="uni-button-group">
       <button type="primary" class="uni-button" :disabled="submitting" @click="submit">
-        {{ submitting ? '提交中...' : '发布课程' }}<text class="kbd-hint kbd-hint-inverse">⌘S</text>
+        {{ submitting ? '提交中...' : '发布课程' }}<text class="kbd-hint kbd-hint-inverse">{{ modKeyLabel }}+S</text>
       </button>
       <button type="default" class="uni-button" :disabled="submitting" @click="goBack">
         返回<text class="kbd-hint">Esc</text>
@@ -14,10 +14,10 @@
 
 <script setup>
   import { getCurrentInstance, nextTick, ref } from 'vue';
-  import { onLoad, onUnload } from '@dcloudio/uni-app';
+  import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app';
   import CourseForm from './course-form.vue';
   import { COURSE_DETAIL_FIELDS } from '@/js_sdk/validator/sport-course.js';
-  import { bindAdminKeys } from '@/js_sdk/uni-admin/keyboard.js';
+  import { bindAdminKeys, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
   const db = uniCloud.database();
   const dbCollectionName = 'sport-course';
@@ -82,17 +82,33 @@
     }
   };
 
-  const unbindKeys = bindAdminKeys({
-    onSave: () => submit(),
-    onEscape: () => goBack(),
-  });
+  let unbindKeys = null;
+  const bindKeys = () =>
+    bindAdminKeys({
+      onSave: () => submit(),
+      onEscape: () => goBack(),
+    });
 
   onLoad((e) => {
     if (e && e.copyId) loadCopySource(e.copyId);
   });
 
+  onShow(() => {
+    unbindKeys = bindKeys();
+  });
+
+  onHide(() => {
+    if (unbindKeys) {
+      unbindKeys();
+      unbindKeys = null;
+    }
+  });
+
   onUnload(() => {
-    unbindKeys();
+    if (unbindKeys) {
+      unbindKeys();
+      unbindKeys = null;
+    }
   });
 </script>
 

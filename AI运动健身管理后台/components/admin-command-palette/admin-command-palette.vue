@@ -2,7 +2,7 @@
   <view v-if="open" class="cmd-overlay" @click="close">
     <view class="cmd-dialog" @click.stop>
       <view class="cmd-search-row">
-        <text class="cmd-search-mark">⌘</text>
+        <text class="cmd-search-mark">{{ modKeyLabel }}</text>
         <input
           id="admin-cmd-input"
           class="cmd-input"
@@ -37,7 +37,7 @@
       <view class="cmd-footer">
         <text class="cmd-foot-item">↑↓ 选择</text>
         <text class="cmd-foot-item">Enter 执行</text>
-        <text class="cmd-foot-item">列表页支持 / 搜索 · J/K 选行 · N 新建 · ⌘Z 撤销</text>
+        <text class="cmd-foot-item">列表页支持 / 搜索 · J/K 选行 · N 新建 · {{ modKeyLabel }}+Z 撤销</text>
       </view>
     </view>
   </view>
@@ -45,6 +45,7 @@
 
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
 const open = ref(false);
 const keyword = ref('');
@@ -56,7 +57,7 @@ const COMMANDS = [
     group: '页面',
     title: '数据看板',
     keywords: 'dashboard home 看板 首页 概览',
-    shortcut: 'G D',
+    shortcut: '',
     run: () => uni.reLaunch({ url: '/' }),
   },
   {
@@ -64,7 +65,7 @@ const COMMANDS = [
     group: '页面',
     title: '课程管理列表',
     keywords: 'course 课程 列表',
-    shortcut: 'G C',
+    shortcut: '',
     run: () => uni.redirectTo({ url: '/pages/sport-course/list' }),
   },
   {
@@ -72,7 +73,7 @@ const COMMANDS = [
     group: '页面',
     title: '课程分类管理',
     keywords: 'category 分类 类目',
-    shortcut: 'G T',
+    shortcut: '',
     run: () => uni.redirectTo({ url: '/pages/sport-category/list' }),
   },
   {
@@ -80,7 +81,7 @@ const COMMANDS = [
     group: '页面',
     title: '训练记录管理',
     keywords: 'record 训练 记录 打卡',
-    shortcut: 'G R',
+    shortcut: '',
     run: () => uni.redirectTo({ url: '/pages/sport-records/list' }),
   },
   {
@@ -200,6 +201,8 @@ const execute = (cmd) => {
 };
 
 const runActive = () => {
+  // keydown 已执行过一次；keyup 的 @confirm 不应再执行
+  if (!open.value) return;
   const list = filteredCommands.value;
   if (list.length) execute(list[activeIndex.value] || list[0]);
 };
@@ -216,6 +219,7 @@ const onGlobalKeyDown = (e) => {
 
   if (e.key === 'Escape') {
     e.preventDefault();
+    e.stopImmediatePropagation();
     close();
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();

@@ -79,7 +79,7 @@
           <text class="kbd-shortcut-item"><text class="kbd-hint">J</text><text class="kbd-hint">K</text> 移动行</text>
           <text class="kbd-shortcut-item"><text class="kbd-hint">Enter</text> 编辑选中记录</text>
           <text class="kbd-shortcut-item"><text class="kbd-hint">N</text> 新增记录</text>
-          <text class="kbd-shortcut-item"><text class="kbd-hint">⌘Z</text> 撤销删除</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">{{ modKeyLabel }}+Z</text> 撤销删除</text>
         </view>
         <view class="uni-pagination-box">
           <uni-pagination show-picker :page-size="pageSize" :current="pageCurrent" :total="pageTotal" @change="onPageChanged" />
@@ -156,7 +156,7 @@
 
 <script>
   import { escapeRegExp } from '../../js_sdk/validator/sport-course.js'
-  import { bindAdminKeys, focusSearchSelector } from '@/js_sdk/uni-admin/keyboard.js'
+  import { bindAdminKeys, focusSearchSelector, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js'
   import AdminUndoBar from '@/components/admin-undo-bar/admin-undo-bar.vue'
 
   const db = uniCloud.database()
@@ -197,6 +197,7 @@
         pageCurrent: 1,
         pageTotal: 0,
         activeRowIndex: -1,
+        modKeyLabel,
         popupOpen: false,
         rowsData: [],
         pendingDeleteIds: {},
@@ -222,45 +223,6 @@
         this.loadCourseOptions()
         this.loadUserOptions()
       })
-      this._unbindKeys = bindAdminKeys({
-        onSearchFocus: () => focusSearchSelector(),
-        onNextRow: () => {
-          const list = this.visibleRows(this.rowsData)
-          if (this.popupOpen || !list.length) return
-          this.activeRowIndex = Math.min(list.length - 1, this.activeRowIndex + 1)
-        },
-        onPrevRow: () => {
-          const list = this.visibleRows(this.rowsData)
-          if (this.popupOpen || !list.length) return
-          this.activeRowIndex = this.activeRowIndex <= 0 ? 0 : this.activeRowIndex - 1
-        },
-        onEnterRow: () => {
-          if (this.popupOpen) return false
-          const list = this.visibleRows(this.rowsData)
-          const item = list[this.activeRowIndex]
-          if (!item) return false
-          this.openForm('edit', item)
-          return true
-        },
-        onNew: () => {
-          if (!this.popupOpen) this.openForm('add')
-        },
-        onUndo: () => {
-          if (!this._pendingDelete) return false
-          this.undoPendingDelete()
-          return true
-        },
-        onRefresh: () => {
-          if (!this.popupOpen) {
-            this.loadData()
-            this.loadSummary()
-          }
-        },
-        onEscape: () => {
-          if (this.popupOpen) this.closeForm()
-          else this.activeRowIndex = -1
-        }
-      })
       this._onCmd = (payload) => {
         if (!payload) return
         if (payload.action === 'new-record') this.openForm('add')
@@ -271,12 +233,60 @@
       }
       uni.$on('admin:cmd', this._onCmd)
     },
+    onShow() {
+      this._unbindKeys = this.bindKeys()
+    },
+    onHide() {
+      if (this._unbindKeys) this._unbindKeys()
+      this._unbindKeys = null
+    },
     onUnload() {
       this.flushPendingDelete()
       if (this._unbindKeys) this._unbindKeys()
       if (this._onCmd) uni.$off('admin:cmd', this._onCmd)
     },
     methods: {
+      bindKeys() {
+        return bindAdminKeys({
+          onSearchFocus: () => focusSearchSelector(),
+          onNextRow: () => {
+            const list = this.visibleRows(this.rowsData)
+            if (this.popupOpen || !list.length) return
+            this.activeRowIndex = Math.min(list.length - 1, this.activeRowIndex + 1)
+          },
+          onPrevRow: () => {
+            const list = this.visibleRows(this.rowsData)
+            if (this.popupOpen || !list.length) return
+            this.activeRowIndex = this.activeRowIndex <= 0 ? 0 : this.activeRowIndex - 1
+          },
+          onEnterRow: () => {
+            if (this.popupOpen) return false
+            const list = this.visibleRows(this.rowsData)
+            const item = list[this.activeRowIndex]
+            if (!item) return false
+            this.openForm('edit', item)
+            return true
+          },
+          onNew: () => {
+            if (!this.popupOpen) this.openForm('add')
+          },
+          onUndo: () => {
+            if (!this._pendingDelete) return false
+            this.undoPendingDelete()
+            return true
+          },
+          onRefresh: () => {
+            if (!this.popupOpen) {
+              this.loadData()
+              this.loadSummary()
+            }
+          },
+          onEscape: () => {
+            if (this.popupOpen) this.closeForm()
+            else this.activeRowIndex = -1
+          }
+        })
+      },
       visibleRows(data) {
         return (data || []).filter((row) => !this.pendingDeleteIds[row._id])
       },

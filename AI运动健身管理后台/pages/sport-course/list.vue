@@ -88,7 +88,7 @@
           <text class="kbd-shortcut-item"><text class="kbd-hint">J</text><text class="kbd-hint">K</text> 移动行</text>
           <text class="kbd-shortcut-item"><text class="kbd-hint">Enter</text> 编辑选中课程</text>
           <text class="kbd-shortcut-item"><text class="kbd-hint">N</text> 新增课程</text>
-          <text class="kbd-shortcut-item"><text class="kbd-hint">⌘K</text> 指令面板</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">{{ modKeyLabel }}+K</text> 指令面板</text>
         </view>
         <view class="uni-pagination-box">
           <uni-pagination show-icon :page-size="pagination.size" v-model="pagination.current" :total="pagination.count" @change="onPageChanged" />
@@ -100,7 +100,7 @@
 
 <script>
   import { enumConverter, filterToWhere, escapeRegExp, COURSE_LIST_FIELDS } from '../../js_sdk/validator/sport-course.js';
-  import { bindAdminKeys, focusSearchSelector } from '@/js_sdk/uni-admin/keyboard.js';
+  import { bindAdminKeys, focusSearchSelector, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
   const db = uniCloud.database()
 
@@ -128,6 +128,7 @@
         orderByFieldName: "",
         selectedIndexs: [],
         activeRowIndex: -1,
+        modKeyLabel,
         compactMode: false,
         coverUrlMap: {},
         coverErrorMap: {},
@@ -180,35 +181,17 @@
         this.compactMode = uni.getStorageSync(compactStorageKey) === '1'
       } catch (e) {}
       this.loadCategoryFilter()
-      this._unbindKeys = bindAdminKeys({
-        onSearchFocus: () => focusSearchSelector(),
-        onNextRow: () => {
-          const list = (this.$refs.udb && this.$refs.udb.dataList) || []
-          if (!list.length) return
-          this.activeRowIndex = Math.min(list.length - 1, this.activeRowIndex + 1)
-        },
-        onPrevRow: () => {
-          const list = (this.$refs.udb && this.$refs.udb.dataList) || []
-          if (!list.length) return
-          this.activeRowIndex = this.activeRowIndex <= 0 ? 0 : this.activeRowIndex - 1
-        },
-        onEnterRow: () => {
-          const list = (this.$refs.udb && this.$refs.udb.dataList) || []
-          const item = list[this.activeRowIndex]
-          if (!item || !item._id) return false
-          this.navigateTo('./edit?id=' + item._id, false)
-          return true
-        },
-        onNew: () => this.navigateTo('./add'),
-        onRefresh: () => this.loadData(false),
-        onEscape: () => {
-          this.activeRowIndex = -1
-        }
-      })
       this._onCmd = (payload) => {
         if (payload && payload.action === 'refresh') this.loadData(false)
       }
       uni.$on('admin:cmd', this._onCmd)
+    },
+    onShow() {
+      this._unbindKeys = this.bindKeys()
+    },
+    onHide() {
+      if (this._unbindKeys) this._unbindKeys()
+      this._unbindKeys = null
     },
     onReady() {
       this.$refs.udb.loadData()
@@ -218,6 +201,33 @@
       if (this._onCmd) uni.$off('admin:cmd', this._onCmd)
     },
     methods: {
+      bindKeys() {
+        return bindAdminKeys({
+          onSearchFocus: () => focusSearchSelector(),
+          onNextRow: () => {
+            const list = (this.$refs.udb && this.$refs.udb.dataList) || []
+            if (!list.length) return
+            this.activeRowIndex = Math.min(list.length - 1, this.activeRowIndex + 1)
+          },
+          onPrevRow: () => {
+            const list = (this.$refs.udb && this.$refs.udb.dataList) || []
+            if (!list.length) return
+            this.activeRowIndex = this.activeRowIndex <= 0 ? 0 : this.activeRowIndex - 1
+          },
+          onEnterRow: () => {
+            const list = (this.$refs.udb && this.$refs.udb.dataList) || []
+            const item = list[this.activeRowIndex]
+            if (!item || !item._id) return false
+            this.navigateTo('./edit?id=' + item._id, false)
+            return true
+          },
+          onNew: () => this.navigateTo('./add'),
+          onRefresh: () => this.loadData(false),
+          onEscape: () => {
+            this.activeRowIndex = -1
+          }
+        })
+      },
       // 分类筛选项来自 sport-category 表，与课程表单保持一致
       loadCategoryFilter() {
         db.collection('sport-category').orderBy('sort asc, created_at asc').limit(100).get()

@@ -110,8 +110,12 @@ export default {
   mounted() {
     this.loadAll()
     this._unbindKeys = bindAdminKeys({
-      onNew: () => this.go('/pages/sport-course/add'),
-      onRefresh: () => this.loadAll()
+      onNew: () => {
+        if (this.isActivePage()) this.go('/pages/sport-course/add')
+      },
+      onRefresh: () => {
+        if (this.isActivePage()) this.loadAll()
+      }
     })
     this._onCmd = (payload) => {
       if (payload && payload.action === 'refresh') this.loadAll()
@@ -123,6 +127,11 @@ export default {
     if (this._onCmd) uni.$off('admin:cmd', this._onCmd)
   },
   methods: {
+    // 看板是页面子组件，拿不到 onShow/onHide；改由路由判断是否处于看板页
+    isActivePage() {
+      const pages = getCurrentPages()
+      return pages.length > 0 && pages[pages.length - 1].route === 'pages/index/index'
+    },
     go(url) {
       uni.navigateTo({ url })
     },

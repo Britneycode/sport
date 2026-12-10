@@ -3,10 +3,10 @@
     <course-form ref="formRef" mode="edit" :show-stats="true" draft-key="sport-course:draft:edit" />
     <view class="uni-button-group">
       <button type="primary" class="uni-button" :disabled="submitting" @click="submit">
-        {{ submitting ? '保存中...' : '保存修改' }}<text class="kbd-hint kbd-hint-inverse">⌘S</text>
+        {{ submitting ? '保存中...' : '保存修改' }}<text class="kbd-hint kbd-hint-inverse">{{ modKeyLabel }}+S</text>
       </button>
       <button type="default" class="uni-button" :disabled="submitting" @click="goBack">
-        返回<text class="kbd-hint">Esc</text>
+        返回
       </button>
     </view>
   </view>
@@ -14,10 +14,10 @@
 
 <script setup>
   import { getCurrentInstance, nextTick, ref } from 'vue';
-  import { onLoad, onUnload } from '@dcloudio/uni-app';
+  import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app';
   import CourseForm from './course-form.vue';
   import { COURSE_DETAIL_FIELDS } from '@/js_sdk/validator/sport-course.js';
-  import { bindAdminKeys } from '@/js_sdk/uni-admin/keyboard.js';
+  import { bindAdminKeys, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
   const db = uniCloud.database();
   const dbCollectionName = 'sport-course';
@@ -86,10 +86,9 @@
     }
   };
 
-  const unbindKeys = bindAdminKeys({
-    onSave: () => submit(),
-    onEscape: () => goBack(),
-  });
+  let unbindKeys = null;
+  // 编辑页不响应 Esc：面板 Esc 关闭后不应连带丢弃未保存修改
+  const bindKeys = () => bindAdminKeys({ onSave: () => submit() });
 
   onLoad((e) => {
     if (e && e.id) {
@@ -100,8 +99,22 @@
     }
   });
 
+  onShow(() => {
+    unbindKeys = bindKeys();
+  });
+
+  onHide(() => {
+    if (unbindKeys) {
+      unbindKeys();
+      unbindKeys = null;
+    }
+  });
+
   onUnload(() => {
-    unbindKeys();
+    if (unbindKeys) {
+      unbindKeys();
+      unbindKeys = null;
+    }
   });
 </script>
 
