@@ -46,6 +46,21 @@
         </view>
       </view>
 
+      <!-- 训练计划目标进度联动入口 -->
+      <view class="plan-link-card" @click="openTrainingPlan">
+        <view class="plan-link-copy">
+          <view class="plan-link-title">
+            {{ stats.planSummary?.primaryPlan ? '当前计划：' + stats.planSummary.primaryPlan.title : '我的训练计划与成就' }}
+          </view>
+          <view class="plan-link-sub">
+            {{ stats.planSummary?.activeCount
+              ? `进行中 ${stats.planSummary.activeCount} 项 · 已达成 ${stats.planSummary.achievedCount} 项成就（${stats.planSummary.achievementRate}%）`
+              : '去制定个性化训练计划，打卡和训练后自动判定成就' }}
+          </view>
+        </view>
+        <text class="plan-link-arrow">管理 ›</text>
+      </view>
+
       <!-- 打卡日历 -->
       <view id="calendar-card" class="section-title">
         <view class="title-lg">{{ calendar.month }}月打卡</view>
@@ -128,7 +143,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { readStatsCache, writeStatsCache, throttledFetch } from '@/common/stats-cache.js'
+import { readStatsCache, writeStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
@@ -160,6 +175,7 @@ const EMPTY_STATS = {
   continuousDays: 0,
   longestStreak: 0,
   weeklyCompleted: 0,
+  planSummary: null,
   recentTotal: 0
 }
 // 先用上次的结果占位，避免切回页面时先闪 0 再跳成真实数字
@@ -217,6 +233,7 @@ const loadRecords = async () => {
       continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
       longestStreak: data.longestStreak,
       weeklyCompleted: data.weeklyCompleted,
+      planSummary: data.planSummary || null,
       recentTotal: data.recentTotal ?? (data.recent || []).length
     }
     records.value = data.recent || []
@@ -256,13 +273,27 @@ const openCourse = (item) => {
   uni.navigateTo({ url: `/pages/course-detail/course-detail?id=${encodeURIComponent(item.courseId)}` })
 }
 
+const openTrainingPlan = () => {
+  uni.navigateTo({ url: '/pages/training-plan/training-plan' })
+}
+
 const toggleCheckin = async () => {
   if (checkinPending.value || !store.userInfo?._id) return
   checkinPending.value = true
   try {
-    await userApi.setCheckin(!calendar.value.checked)
+    const res = await userApi.setCheckin(!calendar.value.checked)
+    resetThrottle()
     await loadRecords()
-    uni.showToast({ title: calendar.value.checked ? '今日已打卡' : '已取消打卡', icon: 'none' })
+    if (res && Array.isArray(res.newlyAchieved) && res.newlyAchieved.length) {
+      const names = res.newlyAchieved.map(item => `「${item.badgeTitle}」`).join('、')
+      uni.showModal({
+        title: '打卡触发训练成就',
+        content: `恭喜解锁 ${names} 成就徽章！可在「我的训练计划」查看详情。`,
+        showCancel: false
+      })
+    } else {
+      uni.showToast({ title: calendar.value.checked ? '今日已打卡' : '已取消打卡', icon: 'none' })
+    }
   } catch (e) {
     console.error('[sport-user] setCheckin failed', e)
     uni.showToast({ title: e.errMsg || '打卡失败，请稍后重试', icon: 'none' })
@@ -603,5 +634,34 @@ const toggleCheckin = async () => {
   background: var(--surface);
   border: 2rpx solid var(--line);
   border-radius: var(--radius);
+}
+
+.plan-link-card {
+  margin-top: 24rpx;
+  padding: 26rpx 28rpx;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 2rpx solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+}
+.plan-link-copy { flex: 1; min-width: 0; }
+.plan-link-title {
+  font-size: 27rpx;
+  font-weight: 700;
+  color: var(--ink);
+}
+.plan-link-sub {
+  margin-top: 6rpx;
+  font-size: 22rpx;
+  color: var(--muted);
+}
+.plan-link-arrow {
+  font-size: 24rpx;
+  font-weight: 700;
+  color: var(--blue);
+  flex-shrink: 0;
 }
 </style>

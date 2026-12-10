@@ -35,10 +35,10 @@
           <view class="btn-primary btn-orange hero-btn">
             <image class="icon" src="/static/icons/play-white.png" /> 开始训练
           </view>
-          <view class="hero-plan">
+          <view class="hero-plan" @click.stop="openTrainingPlan">
             <view class="hero-plan-head">
-              <text class="hero-plan-label">本周计划</text>
-              <text class="hero-plan-num">{{ stats.weeklyCompleted }}/{{ stats.weeklyGoal }}</text>
+              <text class="hero-plan-label">{{ heroPlanLabel }}</text>
+              <text class="hero-plan-num">{{ heroPlanMetric }}</text>
             </view>
             <view class="hero-plan-track">
               <view class="hero-plan-fill" :style="{ width: planProgress + '%' }"></view>
@@ -169,6 +169,7 @@ const EMPTY_STATS = {
   weekDailyMinutes: [0, 0, 0, 0, 0, 0, 0],
   weekHighlight: -1,
   unreadCount: 0,
+  planSummary: null,
   activeSession: null
 }
 // 先用上次的结果占位，避免切回页面时先闪一排 0 再跳成真实数字
@@ -253,7 +254,20 @@ const todayPlanDay = computed(() => {
   return Math.min(goal, completed + 1)
 })
 
+const primaryPlan = computed(() => stats.value.planSummary?.primaryPlan || null)
+const heroPlanLabel = computed(() => {
+  const achieved = stats.value.planSummary?.achievedCount || 0
+  const base = primaryPlan.value ? `训练计划 · ${primaryPlan.value.title}` : '本周计划'
+  return achieved ? `${base}（★${achieved}成就）` : base
+})
+const heroPlanMetric = computed(() => {
+  if (primaryPlan.value) {
+    return `${primaryPlan.value.currentValue}/${primaryPlan.value.targetValue} ${primaryPlan.value.unit}`
+  }
+  return `${stats.value.weeklyCompleted}/${stats.value.weeklyGoal}`
+})
 const planProgress = computed(() => {
+  if (primaryPlan.value) return Number(primaryPlan.value.progressPercent) || 0
   const goal = Math.max(1, Number(stats.value.weeklyGoal) || 5)
   const completed = Math.max(0, Number(stats.value.weeklyCompleted) || 0)
   return Math.min(100, Math.round((completed / goal) * 100))
@@ -282,6 +296,9 @@ const openCourses = () => {
 }
 const openRecords = () => {
   uni.switchTab({ url: '/pages/records/records' })
+}
+const openTrainingPlan = () => {
+  uni.navigateTo({ url: '/pages/training-plan/training-plan' })
 }
 const onNotification = async () => {
   try {
