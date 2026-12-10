@@ -143,7 +143,8 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { readStatsCache, writeStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
+import { readStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
+import { usePageStats } from '@/common/use-page-stats.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
@@ -178,9 +179,61 @@ const EMPTY_STATS = {
   planSummary: null,
   recentTotal: 0
 }
-// 先用上次的结果占位，避免切回页面时先闪 0 再跳成真实数字
+// 统计走 usePageStats：首帧读缓存占位、onShow 节流拉取、成功写缓存
+// records 列表不属于 stats，但缓存里带一份 recent（前 5 条）占位
+const { stats, loadStats } = usePageStats('records', EMPTY_STATS, async () => {
+  const limit = showAll.value ? 50 : 5
+  const data = await userApi.getRecords(limit)
+  calendar.value = {
+    year: data.year,
+    month: data.month,
+    today: data.today,
+    daysInMonth: data.daysInMonth,
+    leadingBlanks: data.leadingBlanks,
+    doneDates: data.doneDates || [],
+    checked: !!data.checked
+  }
+  records.value = data.recent || []
+  coverUrlMap.value = await resolveCloudUrls(
+    records.value.map((item) => item.image),
+    coverUrlMap.value
+  )
+  return {
+    stats: {
+      monthCount: data.monthCount,
+      monthMinutes: data.monthMinutes,
+      monthCalories: data.monthCalories,
+      monthComparison: data.monthComparison,
+      monthGoalPercent: data.monthGoalPercent,
+      monthGoal: data.monthGoal,
+      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
+      longestStreak: data.longestStreak,
+      weeklyCompleted: data.weeklyCompleted,
+      planSummary: data.planSummary || null,
+      recentTotal: data.recentTotal ?? (data.recent || []).length
+    },
+    cacheStats: {
+      monthCount: data.monthCount,
+      monthMinutes: data.monthMinutes,
+      monthCalories: data.monthCalories,
+      monthComparison: data.monthComparison,
+      monthGoalPercent: data.monthGoalPercent,
+      monthGoal: data.monthGoal,
+      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
+      longestStreak: data.longestStreak,
+      weeklyCompleted: data.weeklyCompleted,
+      planSummary: data.planSummary || null,
+      recentTotal: data.recentTotal ?? (data.recent || []).length,
+      recent: (data.recent || []).slice(0, 5)
+    }
+  }
+}, {
+  onError: (e) => {
+    uni.showToast({ title: e.errMsg || '训练记录加载失败', icon: 'none' })
+  }
+})
+// records 列表的首帧也从缓存拿（缓存里有 recent 字段）
 const cached = readStatsCache('records', store.userInfo?._id) || {}
-const stats = ref({ ...EMPTY_STATS, ...cached })
 const records = ref(cached.recent || [])
 const coverUrlMap = ref({})
 const checkinPending = ref(false)
@@ -204,49 +257,7 @@ const formatNumber = (value) => Number(value || 0).toLocaleString('zh-CN')
 
 const recordImageUrl = (item) => pickMediaUrl(item && item.image, coverUrlMap.value) || PLACEHOLDER_COVER
 
-const loadRecords = async () => {
-  const uid = store.userInfo?._id
-  if (!uid) {
-    stats.value = { ...EMPTY_STATS }
-    records.value = []
-    return
-  }
-  try {
-    const limit = showAll.value ? 50 : 5
-    const data = await userApi.getRecords(limit)
-    calendar.value = {
-      year: data.year,
-      month: data.month,
-      today: data.today,
-      daysInMonth: data.daysInMonth,
-      leadingBlanks: data.leadingBlanks,
-      doneDates: data.doneDates || [],
-      checked: !!data.checked
-    }
-    stats.value = {
-      monthCount: data.monthCount,
-      monthMinutes: data.monthMinutes,
-      monthCalories: data.monthCalories,
-      monthComparison: data.monthComparison,
-      monthGoalPercent: data.monthGoalPercent,
-      monthGoal: data.monthGoal,
-      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
-      longestStreak: data.longestStreak,
-      weeklyCompleted: data.weeklyCompleted,
-      planSummary: data.planSummary || null,
-      recentTotal: data.recentTotal ?? (data.recent || []).length
-    }
-    records.value = data.recent || []
-    coverUrlMap.value = await resolveCloudUrls(
-      records.value.map((item) => item.image),
-      coverUrlMap.value
-    )
-    writeStatsCache('records', uid, { ...stats.value, recent: records.value.slice(0, 5) })
-  } catch (e) {
-    console.error('[sport-user] getRecords failed', e)
-    uni.showToast({ title: e.errMsg || '训练记录加载失败', icon: 'none' })
-  }
-}
+
 
 // 60 秒内重复切回不重复打云函数（配额保护）；「查看全部」等主动操作不走节流
 onShow(() => { throttledFetch('records', loadRecords) })
@@ -265,7 +276,7 @@ const scrollToCalendar = () => {
 
 const toggleShowAll = async () => {
   showAll.value = !showAll.value
-  await loadRecords()
+  await loadStats()
 }
 
 const openCourse = (item) => {
@@ -283,7 +294,7 @@ const toggleCheckin = async () => {
   try {
     const res = await userApi.setCheckin(!calendar.value.checked)
     resetThrottle()
-    await loadRecords()
+    await loadStats()
     if (res && Array.isArray(res.newlyAchieved) && res.newlyAchieved.length) {
       const names = res.newlyAchieved.map(item => `「${item.badgeTitle}」`).join('、')
       uni.showModal({
