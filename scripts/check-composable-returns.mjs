@@ -27,21 +27,27 @@ const walk = (dir) => {
   return out;
 };
 
-// 从 `return {\n  key,\n  key2: x\n}` 里取键名：取工厂函数体内最后一个顶层 return 块
+// 从 `return {\n  key,\n  key2: x\n}` 里取键名：按括号配对取到最后一个 `return {`，
+// 直到与之匹配的 `}`（不再靠缩进猜，单行 `return { x }` 也能认）。
 const returnKeysOf = (src, exportName) => {
   const start = src.indexOf(`export function ${exportName}`);
   if (start < 0) return null;
   const tail = src.slice(start);
-  // 只认行首的 `  return {`（工厂末尾那个），跳过嵌套里的 `return {`（如 handleEnded 的）
-  const blocks = [...tail.matchAll(/^  return \{([\s\S]*?)^  \}/gm)];
-  if (!blocks.length) return null;
-  const body = blocks[blocks.length - 1][1];
+  const matches = [...tail.matchAll(/\breturn\s*\{/g)];
+  if (!matches.length) return null;
+  const last = matches[matches.length - 1];
+  let depth = 1;
+  let j = last.index + last[0].length;
+  while (j < tail.length && depth > 0) {
+    if (tail[j] === '{') depth++;
+    else if (tail[j] === '}') depth--;
+    j++;
+  }
+  const body = tail.slice(last.index + last[0].length, j - 1);
   const keys = new Set();
-  for (const raw of body.split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('//') || line.startsWith('...')) continue;
-    const km = line.match(/^([A-Za-z_$][\w$]*)\s*(?:,|:|$)/);
-    if (km) keys.add(km[1]);
+  // 键后面可以跟逗号、冒号、换行或 `}` 结束；跨行的 `key: () => {...}` 也能认
+  for (const m of body.matchAll(/(?:^|[,\n])\s*([A-Za-z_$][\w$]*)\s*(?=[,:}\n]|$)/g)) {
+    keys.add(m[1]);
   }
   return keys;
 };
