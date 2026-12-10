@@ -2,45 +2,74 @@
   <view>
     <view class="uni-header">
       <view class="uni-group">
-        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索分类名称" />
+        <input
+          class="uni-search"
+          type="text"
+          v-model="query"
+          @confirm="search"
+          placeholder="按 / 搜索分类名称"
+        />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
-        <button class="uni-button" type="default" size="mini" @click="openForm('add')">新增分类</button>
+        <button class="uni-button" type="primary" size="mini" @click="openForm('add')">
+          新增分类<text class="kbd-hint kbd-hint-inverse">N</text>
+        </button>
       </view>
     </view>
     <view class="uni-container">
-      <unicloud-db ref="udb" collection="sport-category" :where="where" page-data="replace"
-        orderby="sort asc, created_at asc" :getcount="true" :page-size="50"
-        v-slot:default="{ data, loading, error }" loadtime="manual" @load="onqueryload">
-        <uni-table ref="table" :loading="loading" :emptyText="error.message || '没有更多数据'" border stripe>
+      <unicloud-db
+        ref="udb"
+        collection="sport-category"
+        :where="where"
+        page-data="replace"
+        orderby="sort asc, created_at asc"
+        :getcount="true"
+        :page-size="50"
+        v-slot:default="{ data, loading, error }"
+        loadtime="manual"
+        @load="onqueryload"
+      >
+        <uni-table ref="table" :loading="loading" :emptyText="error.message ? '分类列表加载失败，请重试' : '暂无分类数据'" border stripe>
           <uni-tr>
-            <uni-th align="center" width="60">排序</uni-th>
+            <uni-th align="center" width="70">排序</uni-th>
             <uni-th align="center">分类名称</uni-th>
             <uni-th align="center">分类说明</uni-th>
             <uni-th align="center" width="120">课程数</uni-th>
-            <uni-th align="center" width="140">创建时间</uni-th>
-            <uni-th align="center" width="150">操作</uni-th>
+            <uni-th align="center" width="150">创建时间</uni-th>
+            <uni-th align="center" width="160">操作</uni-th>
           </uni-tr>
-          <uni-tr v-for="(item, index) in data" :key="index">
-            <uni-td align="center">{{ item.sort }}</uni-td>
+          <uni-tr
+            v-for="(item, index) in data"
+            :key="item._id || index"
+            :class="{ 'kbd-row-active': index === activeRowIndex }"
+            @click="activeRowIndex = index"
+          >
+            <uni-td align="center" class="tabular-nums">{{ item.sort }}</uni-td>
             <uni-td align="center">{{ item.name }}</uni-td>
             <uni-td align="center">{{ item.description || '-' }}</uni-td>
-            <uni-td align="center">{{ courseCountMap[item.name] === undefined ? '-' : courseCountMap[item.name] }}</uni-td>
-            <uni-td align="center"><uni-dateformat :date="item.created_at" :threshold="[0, 0]" /></uni-td>
+            <uni-td align="center" class="tabular-nums">{{ courseCountMap[item.name] === undefined ? '-' : courseCountMap[item.name] }}</uni-td>
+            <uni-td align="center" class="tabular-nums"><uni-dateformat :date="item.created_at" :threshold="[0, 0]" /></uni-td>
             <uni-td align="center">
               <view class="uni-group">
-                <button class="uni-button" size="mini" type="primary" @click="openForm('edit', item)">修改</button>
-                <button class="uni-button" size="mini" type="warn" @click="confirmDelete(item)">删除</button>
+                <button class="uni-button" size="mini" type="default" @click.stop="openForm('edit', item)">修改</button>
+                <button class="uni-button" size="mini" type="warn" @click.stop="confirmDelete(item)">删除</button>
               </view>
             </uni-td>
           </uni-tr>
         </uni-table>
+        <view class="kbd-shortcut-bar">
+          <text class="kbd-shortcut-item"><text class="kbd-hint">/</text> 搜索</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">J</text><text class="kbd-hint">K</text> 移动行</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">Enter</text> 编辑选中行</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">N</text> 新增分类</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">{{ modKeyLabel }}+K</text> 指令面板</text>
+        </view>
         <view class="uni-pagination-box">
           <uni-pagination show-picker :page-size="50" :current="pageCurrent" :total="pageTotal" @change="onPageChanged" />
         </view>
       </unicloud-db>
     </view>
 
-    <uni-popup ref="formPopup" type="dialog">
+    <uni-popup ref="formPopup" type="dialog" @change="onPopupChange">
       <view class="category-form">
         <view class="category-form-title">{{ formMode === 'add' ? '新增分类' : '修改分类' }}</view>
         <uni-forms ref="formRef" :model="formData" labelWidth="80">
@@ -55,9 +84,9 @@
           </uni-forms-item>
         </uni-forms>
         <view class="uni-dialog-button-group">
-          <button class="uni-button" size="mini" @click="closeForm">取消</button>
+          <button class="uni-button" size="mini" type="default" @click="closeForm">取消</button>
           <button class="uni-button" size="mini" type="primary" :disabled="submitting" @click="submitForm">
-            {{ submitting ? '提交中...' : '确定' }}
+            {{ submitting ? '保存中...' : '保存' }}
           </button>
         </view>
       </view>
@@ -67,7 +96,8 @@
 
 <script setup>
 import { ref } from 'vue';
-import { onReady } from '@dcloudio/uni-app';
+import { onHide, onReady, onShow, onUnload } from '@dcloudio/uni-app';
+import { bindAdminKeys, focusSearchSelector, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
 const db = uniCloud.database();
 const udb = ref(null);
@@ -80,6 +110,9 @@ const where = ref('');
 const pageCurrent = ref(1);
 const pageTotal = ref(0);
 const courseCountMap = ref({});
+const rowsData = ref([]);
+const activeRowIndex = ref(-1);
+const popupOpen = ref(false);
 
 const formMode = ref('add');
 const formData = ref({ name: '', sort: 0, description: '' });
@@ -97,10 +130,10 @@ const loadData = () => {
 };
 
 const onPageChanged = (e) => {
+  activeRowIndex.value = -1;
   udb.value && udb.value.loadData({ current: e.current });
 };
 
-// 顺带统计每个分类下的课程数量，帮助删除前判断
 const loadCourseCounts = async (names) => {
   if (!names.length) {
     courseCountMap.value = {};
@@ -126,11 +159,19 @@ const loadCourseCounts = async (names) => {
 };
 
 const onqueryload = (data, ended, pagination) => {
+  rowsData.value = data || [];
+  if (activeRowIndex.value >= rowsData.value.length) {
+    activeRowIndex.value = rowsData.value.length - 1;
+  }
   if (pagination) {
     pageTotal.value = pagination.count;
     pageCurrent.value = pagination.current;
   }
   loadCourseCounts((data || []).map((item) => item.name));
+};
+
+const onPopupChange = (e) => {
+  popupOpen.value = !!(e && e.show);
 };
 
 const openForm = (mode, item) => {
@@ -146,10 +187,12 @@ const openForm = (mode, item) => {
     editingId.value = '';
     formData.value = { name: '', sort: 0, description: '' };
   }
+  popupOpen.value = true;
   formPopup.value.open();
 };
 
 const closeForm = () => {
+  popupOpen.value = false;
   formPopup.value.close();
 };
 
@@ -168,7 +211,6 @@ const submitForm = async () => {
 
   submitting.value = true;
   try {
-    // 名称查重：同名分类会让课程筛选歧义
     const dup = await db.collection('sport-category').where({ name }).get();
     const dupRows = (dup.result.data || []).filter((row) => row._id !== editingId.value);
     if (dupRows.length) {
@@ -185,13 +227,14 @@ const submitForm = async () => {
     closeForm();
     loadData();
   } catch (err) {
-    uni.showModal({ content: err.message || '请求服务失败', showCancel: false });
+    console.error('[sport-category] submitForm failed', err);
+    uni.showModal({ content: '保存失败，请稍后重试', showCancel: false });
   } finally {
     submitting.value = false;
   }
 };
 
-// 删除后把剩下的分类按当前顺序重排成 1,2,3…，否则会出现断号（删了 5，「拉伸」还停在 6）
+// 删除后把剩下的分类按当前顺序重排成 1,2,3…，避免出现断号
 const resequence = async () => {
   const res = await db.collection('sport-category').orderBy('sort asc, created_at asc').limit(200).get();
   const rows = res.result.data || [];
@@ -205,46 +248,110 @@ const resequence = async () => {
   if (tasks.length) await Promise.all(tasks);
 };
 
+// 高风险级联删除：若分类仍有关联课程，显式展示受影响数量并阻塞确认
 const confirmDelete = (item) => {
   const count = courseCountMap.value[item.name];
   const content =
     count > 0
-      ? `分类「${item.name}」下还有 ${count} 门课程。删除后这些课程的分类会保留原值但不再出现在筛选项里，确定删除吗？`
+      ? `分类「${item.name}」下仍有 ${count} 门关联课程。删除后这些课程将不再出现在该分类筛选项中，确定删除吗？`
       : `确定删除分类「${item.name}」吗？`;
   uni.showModal({
-    title: '提示',
+    title: '删除分类',
     content,
     success: async (res) => {
       if (!res.confirm) return;
       try {
         await db.collection('sport-category').doc(item._id).remove();
         await resequence();
-        uni.showToast({ title: '删除成功' });
+        uni.showToast({ title: '已删除' });
         loadData();
       } catch (err) {
-        uni.showModal({ content: err.message || '删除失败', showCancel: false });
+        console.error('[sport-category] remove failed', err);
+        uni.showModal({ content: '删除失败，请稍后重试', showCancel: false });
       }
     },
   });
 };
 
+let unbindKeys = null;
+
+const bindKeys = () =>
+  bindAdminKeys({
+    onSearchFocus: () => focusSearchSelector(),
+    onNextRow: () => {
+      if (popupOpen.value || !rowsData.value.length) return;
+      activeRowIndex.value = Math.min(rowsData.value.length - 1, activeRowIndex.value + 1);
+    },
+    onPrevRow: () => {
+      if (popupOpen.value || !rowsData.value.length) return;
+      activeRowIndex.value = activeRowIndex.value <= 0 ? 0 : activeRowIndex.value - 1;
+    },
+    onEnterRow: () => {
+      if (popupOpen.value) return false;
+      const item = rowsData.value[activeRowIndex.value];
+      if (!item) return false;
+      openForm('edit', item);
+      return true;
+    },
+    onNew: () => {
+      if (!popupOpen.value) openForm('add');
+    },
+    onRefresh: () => {
+      if (!popupOpen.value) loadData();
+    },
+    onEscape: () => {
+      if (popupOpen.value) {
+        closeForm();
+      } else {
+        activeRowIndex.value = -1;
+      }
+    },
+  });
+
+const onCmd = (payload) => {
+  if (!payload) return;
+  if (payload.action === 'new-category') openForm('add');
+  else if (payload.action === 'refresh') loadData();
+};
+uni.$on('admin:cmd', onCmd);
+
+onShow(() => {
+  unbindKeys = bindKeys();
+});
+
+onHide(() => {
+  if (unbindKeys) {
+    unbindKeys();
+    unbindKeys = null;
+  }
+});
+
 onReady(() => {
   udb.value && udb.value.loadData();
+});
+
+onUnload(() => {
+  if (unbindKeys) {
+    unbindKeys();
+    unbindKeys = null;
+  }
+  uni.$off('admin:cmd', onCmd);
 });
 </script>
 
 <style scoped>
 .category-form {
-  width: 420px;
+  width: 440px;
   max-width: 90vw;
-  padding: 20px;
-  background-color: #fff;
-  border-radius: 8px;
+  padding: 22px;
+  background-color: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
 }
 .category-form-title {
-  margin-bottom: 16px;
+  margin-bottom: 18px;
   font-size: 16px;
-  font-weight: 500;
-  text-align: center;
+  font-weight: 600;
+  color: #18181b;
 }
 </style>

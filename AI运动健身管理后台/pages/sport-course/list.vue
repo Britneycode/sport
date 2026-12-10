@@ -6,13 +6,15 @@
         <view class="uni-sub-title"></view>
       </view>
       <view class="uni-group">
-        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索课程名称/老师/地点" />
+        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="按 / 搜索课程名称/老师/地点" />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
         <button class="uni-button" type="default" size="mini" @click="toggleCompact">{{ compactMode ? '完整列' : '精简列' }}</button>
-        <button class="uni-button" type="default" size="mini" @click="navigateTo('./add')">新增</button>
-        <button class="uni-button" type="default" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
+        <button class="uni-button" type="primary" size="mini" @click="navigateTo('./add')">
+          新增课程<text class="kbd-hint kbd-hint-inverse">N</text>
+        </button>
+        <button class="uni-button" type="warn" size="mini" :disabled="!selectedIndexs.length" @click="delTable">批量删除</button>
         <download-excel class="hide-on-phone" :fields="exportExcel.fields" :data="exportExcelData" :type="exportExcel.type" :name="exportExcel.filename">
-          <button class="uni-button" type="primary" size="mini">导出 Excel</button>
+          <button class="uni-button" type="default" size="mini">导出 Excel</button>
         </download-excel>
       </view>
     </view>
@@ -20,7 +22,7 @@
       <unicloud-db ref="udb" :collection="collectionList" :field="courseFields" :where="where" page-data="replace"
         :orderby="orderby" :getcount="true" :page-size="options.pageSize" :page-current="options.pageCurrent"
         v-slot:default="{data,pagination,loading,error,options}" :options="options" loadtime="manual" @load="onqueryload">
-        <uni-table ref="table" :loading="loading" :emptyText="error.message || '没有更多数据'" border stripe type="selection" @selection-change="selectionChange">
+        <uni-table ref="table" :loading="loading" :emptyText="error.message ? '课程列表加载失败，请重试' : '暂无课程数据'" border stripe type="selection" @selection-change="selectionChange">
           <uni-tr>
             <uni-th align="center" filter-type="search" @filter-change="filterChange($event, 'title')" sortable @sort-change="sortChange($event, 'title')">课程名称</uni-th>
             <uni-th align="center">封面图</uni-th>
@@ -40,37 +42,54 @@
             <uni-th v-if="!compactMode" align="center" filter-type="timestamp" @filter-change="filterChange($event, 'created_at')" sortable @sort-change="sortChange($event, 'created_at')">创建时间</uni-th>
             <uni-th align="center">操作</uni-th>
           </uni-tr>
-          <uni-tr v-for="(item,index) in data" :key="index">
+          <uni-tr
+            v-for="(item,index) in data"
+            :key="item._id || index"
+            :class="{ 'kbd-row-active': index === activeRowIndex }"
+            @click="activeRowIndex = index"
+          >
             <uni-td align="center">{{item.title}}</uni-td>
             <uni-td align="center">
-              <image v-if="getCoverUrl(item) && !coverErrorMap[item._id]" :src="getCoverUrl(item)" class="course-cover-thumb" mode="aspectFill" @error="onCoverError(item._id)" @click="previewCover(item)" />
-              <text v-else class="course-cell-muted">暂无封面</text>
+              <image v-if="getCoverUrl(item) && !coverErrorMap[item._id]" :src="getCoverUrl(item)" class="course-cover-thumb" mode="aspectFill" @error="onCoverError(item._id)" @click.stop="previewCover(item)" />
+              <text v-else class="status-badge-muted">缺封面</text>
             </uni-td>
             <uni-td v-if="!compactMode" align="center"><view class="course-cell-ellipsis">{{item.description || '-'}}</view></uni-td>
             <uni-td align="center">{{item.category || '-'}}</uni-td>
             <uni-td align="center">{{options.difficulty_valuetotext[item.difficulty] || '-'}}</uni-td>
-            <uni-td align="center">{{options.status_valuetotext[item.status] || '未设置'}}</uni-td>
-            <uni-td align="center">{{item.duration}}</uni-td>
-            <uni-td align="center">{{item.calories}}</uni-td>
-            <uni-td align="center">{{item.capacity === 0 || item.capacity === undefined ? '不限' : item.capacity}}</uni-td>
+            <uni-td align="center">
+              <text v-if="item.status === '草稿'" class="status-badge-warn">草稿</text>
+              <text v-else-if="item.status === '已下架'" class="status-badge-muted">已下架</text>
+              <text v-else-if="!item.status" class="status-badge-muted">未设置</text>
+              <text v-else>{{options.status_valuetotext[item.status] || item.status}}</text>
+            </uni-td>
+            <uni-td align="center" class="tabular-nums">{{item.duration}}</uni-td>
+            <uni-td align="center" class="tabular-nums">{{item.calories}}</uni-td>
+            <uni-td align="center" class="tabular-nums">{{item.capacity === 0 || item.capacity === undefined ? '不限' : item.capacity}}</uni-td>
             <uni-td v-if="!compactMode" align="center">{{item.class_time || '-'}}</uni-td>
             <uni-td v-if="!compactMode" align="center">{{item.location || '-'}}</uni-td>
             <uni-td v-if="!compactMode" align="center">{{item.teacher || '-'}}</uni-td>
-            <uni-td v-if="!compactMode" align="center">{{item.price || 0}}</uni-td>
+            <uni-td v-if="!compactMode" align="center" class="tabular-nums">{{item.price || 0}}</uni-td>
             <uni-td v-if="!compactMode" align="center">{{options.member_level_valuetotext[item.member_level] || '-'}}</uni-td>
-            <uni-td v-if="!compactMode" align="center">{{item.sort || 0}}</uni-td>
-            <uni-td v-if="!compactMode" align="center">
+            <uni-td v-if="!compactMode" align="center" class="tabular-nums">{{item.sort || 0}}</uni-td>
+            <uni-td v-if="!compactMode" align="center" class="tabular-nums">
               <uni-dateformat :threshold="[0, 0]" :date="item.created_at"></uni-dateformat>
             </uni-td>
             <uni-td align="center">
               <view class="uni-group">
-                <button @click="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="primary">修改</button>
-                <button @click="navigateTo('./add?copyId='+item._id, false)" class="uni-button" size="mini" type="default">复制</button>
-                <button @click="confirmDelete(item._id)" class="uni-button" size="mini" type="warn">删除</button>
+                <button @click.stop="navigateTo('./edit?id='+item._id, false)" class="uni-button" size="mini" type="default">修改</button>
+                <button @click.stop="navigateTo('./add?copyId='+item._id, false)" class="uni-button" size="mini" type="default">复制</button>
+                <button @click.stop="confirmDelete(item._id)" class="uni-button" size="mini" type="warn">删除</button>
               </view>
             </uni-td>
           </uni-tr>
         </uni-table>
+        <view class="kbd-shortcut-bar">
+          <text class="kbd-shortcut-item"><text class="kbd-hint">/</text> 搜索</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">J</text><text class="kbd-hint">K</text> 移动行</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">Enter</text> 编辑选中课程</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">N</text> 新增课程</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">{{ modKeyLabel }}+K</text> 指令面板</text>
+        </view>
         <view class="uni-pagination-box">
           <uni-pagination show-icon :page-size="pagination.size" v-model="pagination.current" :total="pagination.count" @change="onPageChanged" />
         </view>
@@ -81,6 +100,7 @@
 
 <script>
   import { enumConverter, filterToWhere, escapeRegExp, COURSE_LIST_FIELDS } from '../../js_sdk/validator/sport-course.js';
+  import { bindAdminKeys, focusSearchSelector, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js';
 
   const db = uniCloud.database()
 
@@ -107,6 +127,8 @@
         orderby: dbOrderBy,
         orderByFieldName: "",
         selectedIndexs: [],
+        activeRowIndex: -1,
+        modKeyLabel,
         compactMode: false,
         coverUrlMap: {},
         coverErrorMap: {},
@@ -159,11 +181,53 @@
         this.compactMode = uni.getStorageSync(compactStorageKey) === '1'
       } catch (e) {}
       this.loadCategoryFilter()
+      this._onCmd = (payload) => {
+        if (payload && payload.action === 'refresh') this.loadData(false)
+      }
+      uni.$on('admin:cmd', this._onCmd)
+    },
+    onShow() {
+      this._unbindKeys = this.bindKeys()
+    },
+    onHide() {
+      if (this._unbindKeys) this._unbindKeys()
+      this._unbindKeys = null
     },
     onReady() {
       this.$refs.udb.loadData()
     },
+    onUnload() {
+      if (this._unbindKeys) this._unbindKeys()
+      if (this._onCmd) uni.$off('admin:cmd', this._onCmd)
+    },
     methods: {
+      bindKeys() {
+        return bindAdminKeys({
+          onSearchFocus: () => focusSearchSelector(),
+          onNextRow: () => {
+            const list = (this.$refs.udb && this.$refs.udb.dataList) || []
+            if (!list.length) return
+            this.activeRowIndex = Math.min(list.length - 1, this.activeRowIndex + 1)
+          },
+          onPrevRow: () => {
+            const list = (this.$refs.udb && this.$refs.udb.dataList) || []
+            if (!list.length) return
+            this.activeRowIndex = this.activeRowIndex <= 0 ? 0 : this.activeRowIndex - 1
+          },
+          onEnterRow: () => {
+            const list = (this.$refs.udb && this.$refs.udb.dataList) || []
+            const item = list[this.activeRowIndex]
+            if (!item || !item._id) return false
+            this.navigateTo('./edit?id=' + item._id, false)
+            return true
+          },
+          onNew: () => this.navigateTo('./add'),
+          onRefresh: () => this.loadData(false),
+          onEscape: () => {
+            this.activeRowIndex = -1
+          }
+        })
+      },
       // 分类筛选项来自 sport-category 表，与课程表单保持一致
       loadCategoryFilter() {
         db.collection('sport-category').orderBy('sort asc, created_at asc').limit(100).get()
@@ -214,24 +278,24 @@
       },
       onqueryload(data) {
         this.exportExcelData = data
+        if (this.activeRowIndex >= (data || []).length) {
+          this.activeRowIndex = (data || []).length - 1
+        }
         this.resolveCoverUrls(data)
       },
       // 关键词条件：对象式 where（RegExp 由 clientDB 拼），不拼表达式字符串。
-      // 用户在搜索框输入 "(" 不会再把整条搜索搞崩。
       getWhere() {
         const query = this.query.trim()
         if (!query) {
           return null
         }
         const re = new RegExp(escapeRegExp(query), 'i')
-        // 与 sport-records 页保持同一种写法：db.command.or([...])
         return db.command.or(dbSearchFields.map(name => ({ [name]: re })))
       },
       // 搜索与列筛选合并成同一份 where，避免互相覆盖
-      // （原来 search() 赋字符串、filterChange() 赋对象，筛完再搜筛选就丢了）
       applyWhere() {
         const filterWhere = filterToWhere(this._filter || {}, db.command) || {}
-        const keywordWhere = this.getWhere() // db.command.or(...) 或 null
+        const keywordWhere = this.getWhere()
         const hasFilter = Object.keys(filterWhere).length > 0
         if (!hasFilter && !keywordWhere) {
           this.where = {}
@@ -240,7 +304,6 @@
         } else if (!keywordWhere) {
           this.where = filterWhere
         } else {
-          // 筛选项与关键词都要满足
           this.where = db.command.and([filterWhere, keywordWhere])
         }
         this.$nextTick(() => {
@@ -254,12 +317,12 @@
         this.$refs.udb.loadData({ clear })
       },
       onPageChanged(e) {
+        this.activeRowIndex = -1
         this.selectedIndexs.length = 0
         this.$refs.table.clearSelection()
         this.$refs.udb.loadData({ current: e.current })
       },
       navigateTo(url, clear) {
-        // clear 表示刷新列表时是否清除页码，true 表示刷新并回到列表第 1 页，默认为 true
         uni.navigateTo({
           url,
           events: {
@@ -269,12 +332,10 @@
           }
         })
       },
-      // 多选处理
       selectedItems() {
         var dataList = this.$refs.udb.dataList
         return this.selectedIndexs.map(i => dataList[i]._id)
       },
-      // 批量删除
       delTable() {
         this.$refs.udb.remove(this.selectedItems(), {
           success:(res) => {
@@ -282,7 +343,6 @@
           }
         })
       },
-      // 多选
       selectionChange(e) {
         this.selectedIndexs = e.detail.index
       },
@@ -320,12 +380,13 @@
   .course-cover-thumb {
     width: 64px;
     height: 44px;
-    border-radius: 4px;
+    border-radius: 6px;
+    border: 1px solid #e4e4e7;
   }
 
   .course-cell-muted {
     font-size: 12px;
-    color: #a8abb2;
+    color: #71717a;
   }
 
   .course-cell-ellipsis {

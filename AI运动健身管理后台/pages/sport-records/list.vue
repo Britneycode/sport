@@ -2,26 +2,28 @@
   <view>
     <view class="uni-header">
       <view class="uni-group">
-        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="搜索用户昵称/课程名称" />
+        <input class="uni-search" type="text" v-model="query" @confirm="search" placeholder="按 / 搜索用户昵称/课程名称" />
         <button class="uni-button" type="default" size="mini" @click="search">搜索</button>
-        <button class="uni-button" type="default" size="mini" @click="openForm('add')">新增记录</button>
+        <button class="uni-button" type="primary" size="mini" @click="openForm('add')">
+          新增记录<text class="kbd-hint kbd-hint-inverse">N</text>
+        </button>
       </view>
     </view>
 
     <view class="uni-container">
-      <!-- 汇总卡片：训练天数 / 总时长 / 总消耗 -->
+      <!-- 汇总指标条：训练天数 / 总时长 / 总消耗 -->
       <view class="record-summary">
         <view class="summary-item">
-          <text class="summary-num">{{ summary.days }}</text>
           <text class="summary-label">训练天数</text>
+          <text class="summary-num summary-primary tabular-nums">{{ summary.days }}</text>
         </view>
         <view class="summary-item">
-          <text class="summary-num">{{ summary.minutes }}</text>
-          <text class="summary-label">总时长(分钟)</text>
+          <text class="summary-label">总时长（分钟）</text>
+          <text class="summary-num tabular-nums">{{ summary.minutes }}</text>
         </view>
         <view class="summary-item">
-          <text class="summary-num">{{ summary.calories }}</text>
-          <text class="summary-label">总消耗(千卡)</text>
+          <text class="summary-label">总消耗（千卡）</text>
+          <text class="summary-num tabular-nums">{{ summary.calories }}</text>
         </view>
       </view>
 
@@ -37,7 +39,7 @@
         loadtime="manual"
         @load="onqueryload"
       >
-        <uni-table ref="table" :loading="loading" :emptyText="error.message || '没有更多数据'" border stripe>
+        <uni-table ref="table" :loading="loading" :emptyText="error.message ? '训练记录加载失败，请重试' : '暂无训练记录'" border stripe>
           <uni-tr>
             <uni-th align="center" width="130">训练日期</uni-th>
             <uni-th align="center" width="120">用户昵称</uni-th>
@@ -46,31 +48,46 @@
             <uni-th align="center" width="100">时长(分钟)</uni-th>
             <uni-th align="center" width="110">消耗(千卡)</uni-th>
             <uni-th align="center" width="90">状态</uni-th>
-            <uni-th align="center" width="130">操作</uni-th>
+            <uni-th align="center" width="140">操作</uni-th>
           </uni-tr>
-          <uni-tr v-for="(item, index) in data" :key="item._id || index">
-            <uni-td align="center">{{ formatDate(item.train_date) }}</uni-td>
+          <uni-tr
+            v-for="(item, index) in visibleRows(data)"
+            :key="item._id || index"
+            :class="{ 'kbd-row-active': index === activeRowIndex }"
+            @click="activeRowIndex = index"
+          >
+            <uni-td align="center" class="tabular-nums">{{ formatDate(item.train_date) }}</uni-td>
             <uni-td align="center">{{ item.user_nickname || '微信用户' }}</uni-td>
             <uni-td align="center">{{ item.course_title || '-' }}</uni-td>
-            <uni-td align="center">{{ formatDateTime(item.started_at) }}</uni-td>
-            <uni-td align="center">{{ item.duration_minutes ?? 0 }}</uni-td>
-            <uni-td align="center">{{ item.calories ?? 0 }}</uni-td>
-            <uni-td align="center">{{ item.status === 'completed' ? '已完成' : '进行中' }}</uni-td>
+            <uni-td align="center" class="tabular-nums">{{ formatDateTime(item.started_at) }}</uni-td>
+            <uni-td align="center" class="tabular-nums">{{ item.duration_minutes ?? 0 }}</uni-td>
+            <uni-td align="center" class="tabular-nums">{{ item.calories ?? 0 }}</uni-td>
+            <uni-td align="center">
+              <text v-if="item.status !== 'completed'" class="status-badge-warn">进行中</text>
+              <text v-else>已完成</text>
+            </uni-td>
             <uni-td align="center">
               <view class="uni-group">
-                <button class="uni-button" size="mini" type="primary" @click="openForm('edit', item)">修改</button>
-                <button class="uni-button" size="mini" type="warn" @click="confirmDelete(item)">删除</button>
+                <button class="uni-button" size="mini" type="default" @click.stop="openForm('edit', item)">修改</button>
+                <button class="uni-button" size="mini" type="warn" @click.stop="confirmDelete(item)">删除</button>
               </view>
             </uni-td>
           </uni-tr>
         </uni-table>
+        <view class="kbd-shortcut-bar">
+          <text class="kbd-shortcut-item"><text class="kbd-hint">/</text> 搜索</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">J</text><text class="kbd-hint">K</text> 移动行</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">Enter</text> 编辑选中记录</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">N</text> 新增记录</text>
+          <text class="kbd-shortcut-item"><text class="kbd-hint">{{ modKeyLabel }}+Z</text> 撤销删除</text>
+        </view>
         <view class="uni-pagination-box">
           <uni-pagination show-picker :page-size="pageSize" :current="pageCurrent" :total="pageTotal" @change="onPageChanged" />
         </view>
       </unicloud-db>
     </view>
 
-    <uni-popup ref="formPopup" type="dialog">
+    <uni-popup ref="formPopup" type="dialog" @change="onPopupChange">
       <view class="record-form">
         <view class="record-form-title">{{ formMode === 'add' ? '新增训练记录' : '修改训练记录' }}</view>
         <uni-forms ref="formRef" :model="formData" labelWidth="110" label-align="right">
@@ -86,17 +103,17 @@
             <uni-easyinput
               class="mt-6"
               v-model="formData.user_id"
-              placeholder="小程序端登录用户的 _id"
+              placeholder="输入用户编号"
               trim="both"
             />
-            <text class="form-tip">支持下拉直选用户；保存时昵称留空会自动从用户表补全</text>
+            <text class="form-tip">支持下拉直选用户；保存时昵称留空会自动补全</text>
           </uni-forms-item>
           <uni-forms-item label="用户昵称">
-            <uni-easyinput v-model="formData.user_nickname" placeholder="自动从用户表读取，可手改" trim="both" />
+            <uni-easyinput v-model="formData.user_nickname" placeholder="自动读取，可手改" trim="both" />
           </uni-forms-item>
           <uni-forms-item label="课程" required>
             <uni-data-select v-model="formData.course_id" :localdata="courseOptions" :clear="true" placeholder="请选择课程" @change="onCourseChange" />
-            <text class="form-tip">训练记录必须关联课程（schema 里 course_id 必填）</text>
+            <text class="form-tip">每条训练记录需关联对应课程</text>
           </uni-forms-item>
           <uni-forms-item label="课程名称" required>
             <uni-easyinput v-model="formData.course_title" placeholder="如：晨间瑜伽" :maxlength="50" trim="both" />
@@ -119,18 +136,28 @@
           </uni-forms-item>
         </uni-forms>
         <view class="uni-dialog-button-group">
-          <button class="uni-button" size="mini" @click="closeForm">取消</button>
+          <button class="uni-button" size="mini" type="default" @click="closeForm">取消</button>
           <button class="uni-button" size="mini" type="primary" :disabled="submitting" @click="submitForm">
-            {{ submitting ? '提交中...' : '确定' }}
+            {{ submitting ? '保存中...' : '保存' }}
           </button>
         </view>
       </view>
     </uni-popup>
+
+    <admin-undo-bar
+      :visible="undoState.visible"
+      :message="undoState.message"
+      :duration="5000"
+      :tick-key="undoState.tickKey"
+      @undo="undoPendingDelete"
+    />
   </view>
 </template>
 
 <script>
   import { escapeRegExp } from '../../js_sdk/validator/sport-course.js'
+  import { bindAdminKeys, focusSearchSelector, modKeyLabel } from '@/js_sdk/uni-admin/keyboard.js'
+  import AdminUndoBar from '@/components/admin-undo-bar/admin-undo-bar.vue'
 
   const db = uniCloud.database()
   const pageSize = 20
@@ -146,7 +173,6 @@
     if (Number.isNaN(d.getTime())) return ''
     return `${toDateStr(ms)} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
   }
-  // 当天零点时间戳（与小程序端 startOfDay 对齐到 UTC+8 零点）
   const dayStartOf = (dateStr) => {
     const parts = String(dateStr || '').split('-').map(Number)
     if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return NaN
@@ -162,6 +188,7 @@
   }
 
   export default {
+    components: { AdminUndoBar },
     data() {
       return {
         query: '',
@@ -169,6 +196,12 @@
         pageSize,
         pageCurrent: 1,
         pageTotal: 0,
+        activeRowIndex: -1,
+        modKeyLabel,
+        popupOpen: false,
+        rowsData: [],
+        pendingDeleteIds: {},
+        undoState: { visible: false, message: '', tickKey: 0 },
         summary: { days: 0, minutes: 0, calories: 0 },
         formMode: 'add',
         editingId: '',
@@ -183,14 +216,80 @@
       }
     },
     onLoad() {
+      this._pendingDelete = null
       this.$nextTick(() => {
         this.loadData()
         this.loadSummary()
         this.loadCourseOptions()
         this.loadUserOptions()
       })
+      this._onCmd = (payload) => {
+        if (!payload) return
+        if (payload.action === 'new-record') this.openForm('add')
+        else if (payload.action === 'refresh') {
+          this.loadData()
+          this.loadSummary()
+        }
+      }
+      uni.$on('admin:cmd', this._onCmd)
+    },
+    onShow() {
+      this._unbindKeys = this.bindKeys()
+    },
+    onHide() {
+      if (this._unbindKeys) this._unbindKeys()
+      this._unbindKeys = null
+    },
+    onUnload() {
+      this.flushPendingDelete()
+      if (this._unbindKeys) this._unbindKeys()
+      if (this._onCmd) uni.$off('admin:cmd', this._onCmd)
     },
     methods: {
+      bindKeys() {
+        return bindAdminKeys({
+          onSearchFocus: () => focusSearchSelector(),
+          onNextRow: () => {
+            const list = this.visibleRows(this.rowsData)
+            if (this.popupOpen || !list.length) return
+            this.activeRowIndex = Math.min(list.length - 1, this.activeRowIndex + 1)
+          },
+          onPrevRow: () => {
+            const list = this.visibleRows(this.rowsData)
+            if (this.popupOpen || !list.length) return
+            this.activeRowIndex = this.activeRowIndex <= 0 ? 0 : this.activeRowIndex - 1
+          },
+          onEnterRow: () => {
+            if (this.popupOpen) return false
+            const list = this.visibleRows(this.rowsData)
+            const item = list[this.activeRowIndex]
+            if (!item) return false
+            this.openForm('edit', item)
+            return true
+          },
+          onNew: () => {
+            if (!this.popupOpen) this.openForm('add')
+          },
+          onUndo: () => {
+            if (!this._pendingDelete) return false
+            this.undoPendingDelete()
+            return true
+          },
+          onRefresh: () => {
+            if (!this.popupOpen) {
+              this.loadData()
+              this.loadSummary()
+            }
+          },
+          onEscape: () => {
+            if (this.popupOpen) this.closeForm()
+            else this.activeRowIndex = -1
+          }
+        })
+      },
+      visibleRows(data) {
+        return (data || []).filter((row) => !this.pendingDeleteIds[row._id])
+      },
       blankForm() {
         const now = Date.now()
         return {
@@ -246,15 +345,23 @@
         if (hit) this.formData.course_title = hit.text
       },
       onqueryload(data, ended, pagination) {
+        this.rowsData = data || []
+        const visibleLen = this.visibleRows(this.rowsData).length
+        if (this.activeRowIndex >= visibleLen) {
+          this.activeRowIndex = visibleLen - 1
+        }
         if (pagination) {
           this.pageTotal = pagination.count || 0
           this.pageCurrent = pagination.current || 1
         }
       },
       onPageChanged(e) {
+        this.activeRowIndex = -1
         this.$refs.udb && this.$refs.udb.loadData({ current: e.current })
       },
-      // 使用 escapeRegExp 转义用户输入，避免搜 "(" 等元字符导致正则报错
+      onPopupChange(e) {
+        this.popupOpen = !!(e && e.show)
+      },
       search() {
         const kw = (this.query || '').trim()
         if (!kw) {
@@ -308,7 +415,6 @@
             user_nickname: item.user_nickname || '',
             course_id: item.course_id || '',
             course_title: item.course_title || '',
-            // 历史脏数据缺日期时兜底当天，避免出现 "-" 导致 Invalid Date
             train_date: (item.train_date && toDateStr(Number(item.train_date))) || toDateStr(now),
             started_at: (item.started_at && toDateTimeStr(Number(item.started_at))) || toDateTimeStr(now),
             duration_minutes: item.duration_minutes ?? '',
@@ -319,15 +425,17 @@
           this.editingId = ''
           this.formData = this.blankForm()
         }
+        this.popupOpen = true
         this.$refs.formPopup.open()
       },
       closeForm() {
+        this.popupOpen = false
         this.$refs.formPopup.close()
       },
       async submitForm() {
         const f = this.formData
         if (!(f.user_id || '').trim()) {
-          uni.showToast({ title: '请选择或填写用户ID', icon: 'none' })
+          uni.showToast({ title: '请选择或填写用户编号', icon: 'none' })
           return
         }
         if (!(f.course_id || '').trim()) {
@@ -385,27 +493,67 @@
           this.loadData()
           this.loadSummary()
         } catch (err) {
-          uni.showModal({ content: err.message || '请求服务失败', showCancel: false })
+          console.error('[sport-records] submitForm failed', err)
+          uni.showModal({ content: '保存失败，请稍后重试', showCancel: false })
         } finally {
           this.submitting = false
         }
       },
+      async commitDelete(item) {
+        if (!item || !item._id) return
+        try {
+          await db.collection('sport-training-records').doc(item._id).remove()
+          const next = { ...this.pendingDeleteIds }
+          delete next[item._id]
+          this.pendingDeleteIds = next
+          this.loadData()
+          this.loadSummary()
+        } catch (err) {
+          console.error('[sport-records] remove failed', err)
+          const next = { ...this.pendingDeleteIds }
+          delete next[item._id]
+          this.pendingDeleteIds = next
+          uni.showModal({ content: '删除失败，已恢复该记录', showCancel: false })
+        }
+      },
+      flushPendingDelete() {
+        if (!this._pendingDelete) return
+        const pending = this._pendingDelete
+        clearTimeout(pending.timer)
+        this._pendingDelete = null
+        this.undoState.visible = false
+        this.commitDelete(pending.item)
+      },
+      undoPendingDelete() {
+        if (!this._pendingDelete) return
+        const pending = this._pendingDelete
+        clearTimeout(pending.timer)
+        this._pendingDelete = null
+        const next = { ...this.pendingDeleteIds }
+        delete next[pending.item._id]
+        this.pendingDeleteIds = next
+        this.undoState.visible = false
+        uni.showToast({ title: '已撤销删除', icon: 'none' })
+      },
+      // 乐观更新 + 5 秒撤销条（撤销优于阻塞确认）
       confirmDelete(item) {
-        uni.showModal({
-          title: '提示',
-          content: `确定删除「${item.course_title || '该记录'}」这条训练记录吗？`,
-          success: async (res) => {
-            if (!res.confirm) return
-            try {
-              await db.collection('sport-training-records').doc(item._id).remove()
-              uni.showToast({ title: '删除成功' })
-              this.loadData()
-              this.loadSummary()
-            } catch (err) {
-              uni.showModal({ content: err.message || '删除失败', showCancel: false })
-            }
-          }
-        })
+        if (!item || !item._id) return
+        if (this._pendingDelete) {
+          this.flushPendingDelete()
+        }
+        this.pendingDeleteIds = { ...this.pendingDeleteIds, [item._id]: true }
+        this.undoState = {
+          visible: true,
+          message: `已移除「${item.course_title || '该记录'}」`,
+          tickKey: Date.now()
+        }
+        const timer = setTimeout(() => {
+          const target = this._pendingDelete && this._pendingDelete.item
+          this._pendingDelete = null
+          this.undoState.visible = false
+          if (target) this.commitDelete(target)
+        }, 5000)
+        this._pendingDelete = { item, timer }
       }
     }
   }
@@ -414,44 +562,54 @@
 <style>
   .record-summary {
     display: flex;
-    gap: 16px;
+    background-color: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 10px;
     margin-bottom: 16px;
+    overflow: hidden;
   }
   .summary-item {
     flex: 1;
     display: flex;
     flex-direction: column;
-    align-items: center;
-    padding: 12px 0;
-    background: #f5f7fa;
-    border-radius: 6px;
+    gap: 6px;
+    padding: 16px 20px;
+    border-right: 1px solid #e4e4e7;
+  }
+  .summary-item:last-child {
+    border-right: none;
   }
   .summary-num {
-    font-size: 22px;
+    font-size: 24px;
     font-weight: 600;
-    color: #2979ff;
+    color: #18181b;
+    letter-spacing: -0.02em;
+  }
+  .summary-primary {
+    color: #0f766e;
   }
   .summary-label {
-    margin-top: 4px;
-    font-size: 12px;
-    color: #8a8f99;
+    font-size: 13px;
+    color: #52525b;
   }
   .record-form {
     width: 560px;
     max-width: 90vw;
-    padding: 20px;
-    background: #fff;
-    border-radius: 8px;
+    padding: 22px;
+    background: #ffffff;
+    border: 1px solid #e4e4e7;
+    border-radius: 12px;
   }
   .record-form-title {
-    margin-bottom: 16px;
+    margin-bottom: 18px;
     font-size: 16px;
     font-weight: 600;
+    color: #18181b;
   }
   .form-tip {
     margin-top: 4px;
     font-size: 12px;
-    color: #8a8f99;
+    color: #71717a;
   }
   .mt-6 {
     margin-top: 6px;

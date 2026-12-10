@@ -1,0 +1,228 @@
+/* Phase 2 Admin Design System — grounded in DESIGN.md
+ * Daytime high-contrast utility: Cool Canvas #F7F8FA, Pure Surface #FFFFFF,
+ * Charcoal Ink #18181B, Hairline #E4E4E7, Pine Teal #0F766E.
+ */
+:root {
+  --canvas: #f7f8fa;
+  --surface: #ffffff;
+  --well: #f1f3f5;
+  --ink: #18181b;
+  --muted: #52525b;
+  --stone: #71717a;
+  --line: #e4e4e7;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-soft: #f0fdfa;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --amber: #b45309;
+  --amber-soft: #fffbeb;
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-slide: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+page,
+body {
+  background-color: var(--canvas);
+  color: var(--ink);
+  font-family: 'DM Sans', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Tabular numerals for metrics, counts, durations, dates */
+.tabular-nums,
+.uni-table-td,
+.kpi-num,
+.summary-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat header toolbar */
+.uni-header {
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 12px 20px;
+}
+
+.uni-container {
+  padding: 20px;
+}
+
+/* Flat search input with crisp focus ring */
+.uni-search {
+  height: 34px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--ink);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  transition: border-color 140ms var(--ease-slide);
+}
+
+.uni-search:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+/* Flat restrained buttons with tactile press */
+.uni-button {
+  border-radius: 7px !important;
+  font-weight: 500;
+  transition: background-color 140ms var(--ease-slide), border-color 140ms var(--ease-slide), transform 100ms var(--ease-slide);
+}
+
+.uni-button:active:not([disabled]) {
+  transform: scale(0.98);
+}
+
+.uni-button[type='default'] {
+  background-color: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+}
+
+.uni-button[type='default']:hover:not([disabled]) {
+  background-color: var(--well) !important;
+}
+
+.uni-button[type='primary'] {
+  background-color: var(--accent) !important;
+  color: #ffffff !important;
+  border: 1px solid var(--accent) !important;
+}
+
+.uni-button[type='primary']:hover:not([disabled]) {
+  background-color: var(--accent-hover) !important;
+  border-color: var(--accent-hover) !important;
+}
+
+.uni-button[type='warn'] {
+  background-color: var(--surface) !important;
+  color: var(--danger) !important;
+  border: 1px solid #fecaca !important;
+}
+
+.uni-button[type='warn']:hover:not([disabled]) {
+  background-color: var(--danger-soft) !important;
+}
+
+/* Flat table rules: sticky single-line header, 1px hairline dividers */
+.uni-table {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.uni-table-th {
+  background-color: var(--canvas) !important;
+  color: var(--muted) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+.uni-table-td {
+  color: var(--ink);
+  font-size: 13px;
+  border-bottom: 1px solid var(--line) !important;
+}
+
+/* Keyboard-first active row highlight */
+.kbd-row-active,
+.kbd-row-active td,
+.kbd-row-active .uni-table-td {
+  background-color: var(--accent-soft) !important;
+}
+
+.kbd-row-active .uni-table-td:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* Inline keyboard shortcut cap */
+.kbd-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--muted);
+  background-color: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.kbd-hint-inverse {
+  color: rgba(255, 255, 255, 0.88);
+  background-color: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Exception-only status badges (never used on normal/healthy rows) */
+.status-badge-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--amber);
+  background-color: var(--amber-soft);
+  border: 1px solid #fde68a;
+  border-radius: 6px;
+}
+
+.status-badge-muted {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  background-color: var(--well);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.status-badge-danger {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--danger);
+  background-color: var(--danger-soft);
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+}
+
+/* Keyboard footer hint bar */
+.kbd-shortcut-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 10px 4px 0;
+  font-size: 12px;
+  color: var(--stone);
+}
+
+.kbd-shortcut-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Skeleton block (zero layout shift) */
+.admin-skeleton {
+  background-color: var(--well);
+  border-radius: 6px;
+}
