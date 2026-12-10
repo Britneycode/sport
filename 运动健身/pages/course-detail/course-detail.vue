@@ -231,16 +231,9 @@ const session = useWorkoutSession({
       [String(idx)]: Number(data && data.lesson && data.lesson.calories) || 0
     }
   },
-  onOpenLesson: (phase, index) => onPlayLesson(phase, index),
-  onFinished: (report) => {
-    reportData.value = {
-      duration: report.duration,
-      calories: report.calories,
-      doneLessons: report.doneLessons,
-      totalLessons: report.totalLessons
-    }
-    reportVisible.value = true
-  }
+  onOpenLesson: (phase, index) => onPlayLesson(phase, index)
+  // 报告弹窗统一由 onTraining 的 finishTraining 路径打开，
+  // 状态机不负责收尾（它没有 onFinished 这个钩子）。
 })
 const onReportClose = () => {
   reportVisible.value = false
@@ -431,8 +424,9 @@ const onLessonEnded = async () => {
   const index = playingIndex.value
   if (index < 0 || !activeRecord.value?.id) return
   // 播完交给跟练状态机：记账（内部去重）、自动休息连播下一个、全部完成时开报告。
-  await session.handleEnded(index)
-  if (session.allDone.value) return
+  // allDone 是 handleEnded 的返回值，不是状态机暴露的合成值（改成 session.allDone 会直接抛错）。
+  const ended = await session.handleEnded(index)
+  if (ended?.allDone) return
   // 状态机未接管（未训练中或未触发）时退回原有兜底记账。
   if (lessonDone(index)) return
   try {
