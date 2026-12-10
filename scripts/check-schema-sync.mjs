@@ -211,10 +211,12 @@ for (const file of miniFiles) {
     );
     continue;
   }
-  // 两边都有：内容必须完全一致
+  // 两边都有：内容必须一致（换行符归一后再比 —— 两端 autocrlf/.gitattributes
+  // 处理不同，同一份内容可能是 LF 也可能是 CRLF，严格字节比对会误报）
   const a = readFileSync(miniIdx, 'utf8');
   const b = readFileSync(adminIdx, 'utf8');
-  if (a !== b) {
+  const norm = (s) => s.replace(/\r\n/g, '\n').trim();
+  if (norm(a) !== norm(b)) {
     errors.push(
       [
         `${table}.index.json 两端内容不一致`,
