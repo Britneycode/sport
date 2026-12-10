@@ -1,0 +1,24 @@
+[
+  {
+    "IndexName": "user_read_created",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "user_id", "Direction": "1" },
+        { "Name": "read", "Direction": "1" },
+        { "Name": "created_at", "Direction": "-1" }
+      ],
+      "MgoIsUnique": false
+    }
+  },
+  {
+    "IndexName": "user_period",
+    "MgoKeySchema": {
+      "MgoIndexKeys": [
+        { "Name": "user_id", "Direction": "1" },
+        { "Name": "type", "Direction": "1" },
+        { "Name": "period_key", "Direction": "1" }
+      ],
+      "MgoIsUnique": false
+    }
+  }
+]

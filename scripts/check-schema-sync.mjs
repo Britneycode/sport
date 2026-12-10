@@ -179,11 +179,59 @@ for (const [label, dir, files] of [
   }
 }
 
+// 4) sport-* 的 index.json 两端必须一致（索引定义同步漏了会部署不上）。
+//    目前只要求「小程序端有」的索引文件「后台端也必须有」且内容一致；
+//    后台端独有的 opendb-* / uni-stat-* 模板索引不在此范围。
+for (const file of miniFiles) {
+  const table = file.replace(/\.schema\.json$/, '');
+  const miniIdx = join(MINI, 'database', `${table}.index.json`);
+  const adminIdx = join(ADMIN, 'database', `${table}.index.json`);
+  let miniHas = false;
+  let adminHas = false;
+  try { miniHas = !!readFileSync(miniIdx, 'utf8').trim(); } catch { /* 没有 */ }
+  try { adminHas = !!readFileSync(adminIdx, 'utf8').trim(); } catch { /* 没有 */ }
+  if (!miniHas && !adminHas) continue;
+  if (!miniHas) {
+    errors.push(
+      [
+        `${table} 的索引只在后台端有，小程序端缺失`,
+        `  后果：一端上传索引另一端没有，云端索引与本地不一致`,
+        `  修法：把后台端 ${table}.index.json 复制到小程序端`,
+      ].join('\n'),
+    );
+    continue;
+  }
+  if (!adminHas) {
+    errors.push(
+      [
+        `${table} 的索引只在小程序端有，后台端缺失`,
+        `  后果：一端上传索引另一端没有，云端索引与本地不一致`,
+        `  修法：把小程序端 ${table}.index.json 复制到后台端`,
+      ].join('\n'),
+    );
+    continue;
+  }
+  // 两边都有：内容必须一致（换行符归一后再比 —— 两端 autocrlf/.gitattributes
+  // 处理不同，同一份内容可能是 LF 也可能是 CRLF，严格字节比对会误报）
+  const a = readFileSync(miniIdx, 'utf8');
+  const b = readFileSync(adminIdx, 'utf8');
+  const norm = (s) => s.replace(/\r\n/g, '\n').trim();
+  if (norm(a) !== norm(b)) {
+    errors.push(
+      [
+        `${table}.index.json 两端内容不一致`,
+        `  后果：同一份索引在两端定义不同，谁后上传谁覆盖，查询行为不可预测`,
+        `  修法：跑 diff 对一下，统一成同一份`,
+      ].join('\n'),
+    );
+  }
+}
+
 if (errors.length) {
   console.error('schema 同步检查失败：\n');
   errors.forEach((e, i) => console.error(`${i + 1}. ${e}\n`));
   process.exit(1);
 }
 console.log(
-  `schema 同步检查通过（sport-* schema 共 ${shared.length} 个，字段包含关系、云对象白名单、validator 常量一致）`,
+  `schema 同步检查通过（sport-* schema 共 ${shared.length} 个，字段包含关系、云对象白名单、validator 常量、index.json 一致）`,
 );

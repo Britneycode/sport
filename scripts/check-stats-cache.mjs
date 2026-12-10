@@ -149,19 +149,28 @@ check('个人中心三个卡片是 PDF 要的累计时长/连续天数/总消耗
 check('三个页面都把缓存当初始值（不是只有请求成功才用）', () => {
   for (const { file, scope, api } of PAGES) {
     const vue = readFileSync(file, 'utf8');
-    assert(/import \{[^}]*readStatsCache/.test(vue), `${scope} 没引入 readStatsCache`);
+    // 现状：stats 走 usePageStats()（内部读/写缓存），页面里不再直接调 readStatsCache/writeStatsCache。
+    // 判据打「行为」而不是「实现」：页面用了 usePageStats 且 scope 对得上、并调用了正确的云对象方法。
     assert(
-      new RegExp(`readStatsCache\\('${scope}'`).test(vue),
-      `${scope} 的 readStatsCache 作用域不对`,
-    );
-    // 初始值必须来自缓存，否则切回页面还是会先闪 0
-    assert(/readStatsCache\('?[a-z]*'?,?\s*store\.userInfo\?\._id\)/.test(vue), `${scope} 的缓存没按 uid 取`);
-    assert(
-      new RegExp(`writeStatsCache\\('${scope}'`).test(vue),
-      `${scope} 请求成功后没写缓存（下次进来还是 0）`,
+      new RegExp(`usePageStats\\(['"]${scope}['"]`).test(vue),
+      `${scope} 没有用 usePageStats('${scope}', ...) 加载统计（重构前的写法是直接 readStatsCache）`,
     );
     assert(vue.includes(api), `${scope} 页面没调用 ${api}，缓存无从更新`);
   }
+});
+
+check('usePageStats 内部把缓存当初始值且按 uid 取', () => {
+  const src = readFileSync(new URL('../运动健身/common/use-page-stats.js', import.meta.url), 'utf8');
+  // 首帧占位：初始值 = emptyStats + readStatsCache(scope, uid)
+  assert(
+    /readStatsCache\(scope,\s*store\.userInfo\?\._id\)/.test(src),
+    'usePageStats 没把缓存当初始值，切回页面会先闪 0',
+  );
+  // 写缓存：成功后 writeStatsCache(scope, uid, ...)
+  assert(
+    /writeStatsCache\(scope,\s*uid,/.test(src),
+    'usePageStats 成功后没写缓存（下次进来还是 0）',
+  );
 });
 
 console.log('统计首帧缓存自检：');
