@@ -24,6 +24,7 @@ const CHECKS = [
   { name: '第 3 次作业专项优化', script: 'check-assignment3.mjs' },
   { name: 'sport-ai 云对象与接线', script: 'check-sport-ai.mjs' },
   { name: 'onShow 拉取节流（配额保护）', script: 'check-fetch-throttle.mjs' },
+  { name: '期中测试（身高BMI/训练计划CRUD/成就判断）', script: 'check-training-plan.mjs' },
 ];
 
 let failed = 0;

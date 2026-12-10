@@ -1,0 +1,378 @@
+// 期中测试专项自检：个人中心身高体重 BMI、独立训练计划 CRUD、目标成就判断与跨页联动。
+// 用法：node scripts/check-training-plan.mjs   （退出码 1 = 有检查失败）
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const MINI = join(ROOT, '运动健身');
+const ADMIN = join(ROOT, 'AI运动健身管理后台');
+const OBJ_PATH = join(MINI, 'uniCloud-aliyun', 'cloudfunctions', 'sport-user', 'index.obj.js');
+
+const results = [];
+const assert = (cond, msg) => {
+  if (!cond) throw new Error(msg);
+};
+const check = async (name, fn) => {
+  try {
+    await fn();
+    results.push({ name, ok: true });
+  } catch (e) {
+    results.push({ name, ok: false, msg: e.message });
+  }
+};
+
+// 轻量内存 uniCloud DB 模拟，用于直接跑真实 sport-user 云对象方法
+function createMockEnv(seed = {}) {
+  let seq = 1;
+  const store = {
+    'sport-course': [...(seed['sport-course'] || [])],
+    'sport-favorites': [...(seed['sport-favorites'] || [])],
+    'sport-training-goals': [...(seed['sport-training-goals'] || [])],
+    'sport-training-plans': [...(seed['sport-training-plans'] || [])],
+    'sport-checkins': [...(seed['sport-checkins'] || [])],
+    'sport-training-records': [...(seed['sport-training-records'] || [])],
+    'sport-body-metrics': [...(seed['sport-body-metrics'] || [])],
+    'sport-messages': [...(seed['sport-messages'] || [])],
+    'uni-id-users': [...(seed['uni-id-users'] || [])],
+  };
+
+  const toTime = (v) => (v instanceof Date ? v.getTime() : typeof v === 'number' ? v : new Date(v).getTime());
+
+  const makeCmd = (pred) => ({
+    __pred: pred,
+    and(other) {
+      return makeCmd((v) => pred(v) && other.__pred(v));
+    },
+  });
+
+  const command = {
+    gte: (x) => makeCmd((v) => toTime(v) >= toTime(x)),
+    lt: (x) => makeCmd((v) => toTime(v) < toTime(x)),
+    in: (arr) => makeCmd((v) => arr.includes(v)),
+    aggregate: {
+      sum: (expr) => ({ __sum: expr }),
+    },
+  };
+
+  const matchRow = (row, cond) => {
+    for (const [k, v] of Object.entries(cond || {})) {
+      const val = row[k];
+      if (v && typeof v === 'object' && typeof v.__pred === 'function') {
+        if (!v.__pred(val)) return false;
+      } else if (val !== v) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  const collection = (name) => {
+    if (!store[name]) store[name] = [];
+    const makeQuery = (cond = {}, sortField = null, sortDir = 'asc', limitN = null) => ({
+      where(c) { return makeQuery({ ...cond, ...c }, sortField, sortDir, limitN); },
+      orderBy(f, d = 'asc') { return makeQuery(cond, f, d, limitN); },
+      limit(n) { return makeQuery(cond, sortField, sortDir, n); },
+      field() { return makeQuery(cond, sortField, sortDir, limitN); },
+      async get() {
+        let rows = store[name].filter((r) => matchRow(r, cond));
+        if (sortField) {
+          rows = [...rows].sort((a, b) => {
+            const av = a[sortField] instanceof Date ? a[sortField].getTime() : a[sortField];
+            const bv = b[sortField] instanceof Date ? b[sortField].getTime() : b[sortField];
+            if (av === bv) return 0;
+            return sortDir === 'desc' ? (av < bv ? 1 : -1) : (av > bv ? 1 : -1);
+          });
+        }
+        if (limitN !== null) rows = rows.slice(0, limitN);
+        return { data: rows.map((r) => ({ ...r })) };
+      },
+      async count() {
+        return { total: store[name].filter((r) => matchRow(r, cond)).length };
+      },
+      async remove() {
+        store[name] = store[name].filter((r) => !matchRow(r, cond));
+        return { deleted: 1 };
+      },
+      async update(patch) {
+        for (const r of store[name]) {
+          if (matchRow(r, cond)) Object.assign(r, patch);
+        }
+        return { updated: 1 };
+      },
+    });
+
+    return {
+      ...makeQuery(),
+      async add(doc) {
+        const id = doc._id || `${name}_${seq++}`;
+        const row = { ...doc, _id: id };
+        store[name].push(row);
+        return { id };
+      },
+      doc(id) {
+        return {
+          field() { return this; },
+          async get() {
+            const found = store[name].find((r) => r._id === id);
+            return { data: found ? [{ ...found }] : [] };
+          },
+          async update(patch) {
+            const found = store[name].find((r) => r._id === id);
+            if (found) Object.assign(found, patch);
+            return { updated: found ? 1 : 0 };
+          },
+          async remove() {
+            const before = store[name].length;
+            store[name] = store[name].filter((r) => r._id !== id);
+            return { deleted: before - store[name].length };
+          },
+        };
+      },
+      aggregate() {
+        let matched = [...store[name]];
+        return {
+          match(c) {
+            matched = matched.filter((r) => matchRow(r, c));
+            return this;
+          },
+          group(spec) {
+            if (!matched.length) {
+              matched = [];
+              return this;
+            }
+            const out = { _id: null };
+            for (const [k, v] of Object.entries(spec)) {
+              if (k === '_id') continue;
+              if (v && v.__sum === 1) out[k] = matched.length;
+              else if (v && typeof v.__sum === 'string' && v.__sum.startsWith('$')) {
+                const field = v.__sum.slice(1);
+                out[k] = matched.reduce((s, r) => s + (Number(r[field]) || 0), 0);
+              }
+            }
+            matched = [out];
+            return this;
+          },
+          async end() {
+            return { data: matched };
+          },
+        };
+      },
+    };
+  };
+
+  const src = readFileSync(OBJ_PATH, 'utf8');
+  const mod = { exports: {} };
+  const sandbox = {
+    module: mod,
+    exports: mod.exports,
+    require: (id) => {
+      if (id === 'uni-id-common') {
+        return {
+          createInstance: () => ({
+            checkToken: async () => ({ errCode: 0, uid: 'user_a' }),
+          }),
+        };
+      }
+      throw new Error(`unexpected require: ${id}`);
+    },
+    uniCloud: {
+      database: () => ({ collection, command }),
+    },
+    Date,
+    Math,
+    Number,
+    String,
+    Array,
+    Object,
+    Set,
+    Map,
+    console,
+  };
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox, { filename: OBJ_PATH });
+
+  const callAs = (uid) => {
+    const ctx = {
+      uid,
+      response: {},
+      getUniIdToken: () => 'tok',
+      getClientInfo: () => ({}),
+    };
+    const api = {};
+    for (const [k, v] of Object.entries(mod.exports)) {
+      if (typeof v === 'function') api[k] = v.bind(ctx);
+    }
+    return api;
+  };
+
+  return { store, callAs };
+}
+
+const stripComments = (raw) =>
+  raw.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+await check('身高/体重保存与 BMI 计算及历史身高兜底正确', async () => {
+  const { callAs } = createMockEnv();
+  const api = callAs('user_a');
+
+  const r1 = await api.saveBodyMetric({ height: 175, weight: 68 });
+  assert(r1.metric.height === 175, `height 应为 175，实际 ${r1.metric.height}`);
+  assert(r1.metric.weight === 68, `weight 应为 68，实际 ${r1.metric.weight}`);
+  assert(r1.metric.bmi === 22.2, `BMI 应为 22.2，实际 ${r1.metric.bmi}`);
+  assert(r1.metric.bmiLabel === '正常', `BMI 分类应为正常，实际 ${r1.metric.bmiLabel}`);
+
+  // 后续仅录入体重时，个人中心应沿用最近身高计算 BMI
+  await api.saveBodyMetric({ weight: 70 });
+  const prof = await api.getProfile();
+  assert(prof.latestBody && prof.latestBody.height === 175, '未填身高时应兜底沿用最近身高 175');
+  assert(prof.latestBody.weight === 70, '最新体重应为 70');
+  assert(prof.latestBody.bmi === 22.9, `最新 BMI 应为 22.9，实际 ${prof.latestBody.bmi}`);
+
+  // 越界身高应被边界拦截
+  let rejected = false;
+  try {
+    await api.saveBodyMetric({ height: 50, weight: 60 });
+  } catch (e) {
+    rejected = e.errCode === 'SPORT_BODY_INVALID';
+  }
+  assert(rejected, '身高 50cm 应触发 SPORT_BODY_INVALID 拦截');
+});
+
+await check('训练计划 CRUD、权限隔离与 weekly_target 向下同步', async () => {
+  const { store, callAs } = createMockEnv();
+  const apiA = callAs('user_a');
+  const apiB = callAs('user_b');
+
+  const created = await apiA.createTrainingPlan({
+    title: '本周 4 次核心训练',
+    goalType: 'weekly_count',
+    targetValue: 4,
+    note: '晚间 8 点开始',
+  });
+  assert(created.id, '新增计划应返回 id');
+  assert(store['sport-training-goals'].length === 1 && store['sport-training-goals'][0].weekly_target === 4,
+    '活跃 weekly_count 计划应同步写入 sport-training-goals.weekly_target');
+
+  const updated = await apiA.updateTrainingPlan(created.id, {
+    title: '本周 6 次进阶训练',
+    targetValue: 6,
+  });
+  assert(updated.plan.title === '本周 6 次进阶训练', '编辑后标题应更新');
+  assert(updated.plan.targetValue === 6, '编辑后目标值应更新为 6');
+  assert(store['sport-training-goals'][0].weekly_target === 6, '编辑 weekly_count 后应同步更新 weekly_target');
+
+  // 其他用户不得编辑或删除 user_a 的计划
+  let blocked = false;
+  try {
+    await apiB.deleteTrainingPlan(created.id);
+  } catch (e) {
+    blocked = e.errCode === 'SPORT_PLAN_NOT_FOUND';
+  }
+  assert(blocked, '非本人用户删除计划必须被拒绝');
+
+  const delRes = await apiA.deleteTrainingPlan(created.id);
+  assert(delRes.deleted === true, '本人删除计划应返回 deleted: true');
+  assert(store['sport-training-plans'].length === 0, '删除后集合中应无该计划');
+});
+
+await check('目标成就判断引擎：达成判定、幂等防重与暂停不触发', async () => {
+  const now = Date.now();
+  const { store, callAs } = createMockEnv({
+    'sport-training-records': [
+      { _id: 'r1', user_id: 'user_a', status: 'completed', started_at: new Date(now - 3600_000), duration_minutes: 40, calories: 320 },
+      { _id: 'r2', user_id: 'user_a', status: 'completed', started_at: new Date(now - 1800_000), duration_minutes: 50, calories: 380 },
+    ],
+  });
+  const api = callAs('user_a');
+
+  // 1) 周次数目标 2 次：当前已完成 2 次 -> 立即达成并写入 1 条去重通知
+  const p1 = await api.createTrainingPlan({ title: '周练 2 次', goalType: 'weekly_count', targetValue: 2 });
+  assert(p1.plan.achieved === true, '2/2 应判定为已达成');
+  assert(p1.plan.badgeTitle === '周频达人', 'weekly_count 成就徽章应为周频达人');
+  assert(p1.newlyAchieved.length === 1, '首次达成应返回 1 条 newlyAchieved');
+  const msgCountAfterFirst = store['sport-messages'].filter((m) => m.type === 'goal').length;
+  assert(msgCountAfterFirst === 1, `首次达成应写入 1 条 goal 通知，实际 ${msgCountAfterFirst}`);
+
+  // 2) 再次拉取列表：同一周期不得重复触发 newlyAchieved 或重复写通知
+  const second = await api.getTrainingPlans();
+  assert(second.newlyAchieved.length === 0, '同一周期重复拉取不应再次触发 newlyAchieved');
+  assert(store['sport-messages'].filter((m) => m.type === 'goal').length === 1, '不应写入重复通知');
+
+  // 3) 周时长目标 120 分钟：当前 90 分钟 -> 未达成，进度 75%，差额 30 分钟
+  const p2 = await api.createTrainingPlan({ title: '周练 120 分钟', goalType: 'weekly_minutes', targetValue: 120 });
+  assert(p2.plan.achieved === false && p2.plan.progressPercent === 75 && p2.plan.remaining === 30,
+    `90/120 应为未达成/75%/差30，实际 ${JSON.stringify(p2.plan)}`);
+
+  // 4) 暂停状态的计划即使满足数值也不触发成就通知
+  const p3 = await api.createTrainingPlan({ title: '暂停计划', goalType: 'weekly_calories', targetValue: 500, status: 'paused' });
+  assert(p3.newlyAchieved.length === 0, 'paused 计划不应触发 newlyAchieved');
+});
+
+await check('打卡与完成训练实时触发训练目标成就解锁', async () => {
+  const now = Date.now();
+  const { callAs } = createMockEnv({
+    'sport-course': [{ _id: 'c1', title: 'HIIT 燃脂', duration: 30, calories: 300 }],
+    'sport-training-records': [
+      { _id: 'rec_prog', user_id: 'user_a', course_id: 'c1', course_title: 'HIIT 燃脂', status: 'in_progress', started_at: new Date(now - 35 * 60_000), planned_duration: 30, planned_calories: 300 },
+    ],
+  });
+  const api = callAs('user_a');
+
+  await api.createTrainingPlan({ title: '每日坚持打卡', goalType: 'streak_days', targetValue: 1 });
+  const ck = await api.setCheckin(true);
+  assert(ck.newlyAchieved.length === 1 && ck.newlyAchieved[0].badgeTitle === '自律标兵',
+    '完成今日打卡应即时解锁连续打卡成就');
+
+  await api.createTrainingPlan({ title: '本周消耗 300 千卡', goalType: 'weekly_calories', targetValue: 300 });
+  const fin = await api.finishTraining('rec_prog');
+  assert(fin.completed === true, 'finishTraining 应成功完成');
+  assert(fin.newlyAchieved.some((a) => a.badgeTitle === '燃脂王者'),
+    'finishTraining 达标后应返回 newlyAchieved 燃脂王者成就');
+});
+
+await check('两端 schema 同步、pages.json 路由与跨页联动接线完整', () => {
+  for (const name of ['sport-body-metrics.schema.json', 'sport-training-plans.schema.json']) {
+    const miniDoc = JSON.parse(stripComments(readFileSync(join(MINI, 'uniCloud-aliyun', 'database', name), 'utf8')));
+    const adminDoc = JSON.parse(stripComments(readFileSync(join(ADMIN, 'uniCloud-aliyun', 'database', name), 'utf8')));
+    assert(
+      JSON.stringify(Object.keys(miniDoc.properties).sort()) === JSON.stringify(Object.keys(adminDoc.properties).sort()),
+      `${name} 两端字段集不一致`
+    );
+    assert(typeof miniDoc.permission.read === 'string' && miniDoc.permission.read.includes('auth.uid'),
+      `${name} 读权限需限定 auth.uid`);
+  }
+  const bodyDoc = JSON.parse(stripComments(readFileSync(join(MINI, 'uniCloud-aliyun', 'database', 'sport-body-metrics.schema.json'), 'utf8')));
+  assert(bodyDoc.properties.height, 'sport-body-metrics.schema.json 缺少 height 字段');
+
+  const pagesJson = readFileSync(join(MINI, 'pages.json'), 'utf8');
+  assert(pagesJson.includes('pages/training-plan/training-plan'), 'pages.json 未注册 training-plan 页面');
+
+  const profileVue = readFileSync(join(MINI, 'pages', 'profile', 'profile.vue'), 'utf8');
+  assert(profileVue.includes('bodyForm.height') && profileVue.includes('/pages/training-plan/training-plan'),
+    'profile.vue 缺少身高字段或训练计划跳转');
+
+  const homeVue = readFileSync(join(MINI, 'pages', 'home', 'home.vue'), 'utf8');
+  assert(homeVue.includes('openTrainingPlan'), 'home.vue 缺少训练计划联动跳转');
+
+  const recordsVue = readFileSync(join(MINI, 'pages', 'records', 'records.vue'), 'utf8');
+  assert(recordsVue.includes('openTrainingPlan') && recordsVue.includes('newlyAchieved'),
+    'records.vue 缺少训练计划入口或打卡成就反馈');
+
+  const detailVue = readFileSync(join(MINI, 'pages', 'course-detail', 'course-detail.vue'), 'utf8');
+  assert(detailVue.includes('newlyAchieved') && detailVue.includes(':achievements="reportData.achievements"'),
+    'course-detail.vue 缺少结训成就联动');
+});
+
+console.log('期中测试（个人中心 + 训练计划 + 成就判断）自检：');
+const failed = [];
+for (const r of results) {
+  console.log(`  ${r.ok ? '✓' : '✗'} ${r.name}`);
+  if (!r.ok) failed.push(`${r.name}: ${r.msg}`);
+}
+if (failed.length) {
+  console.error('\n失败项：\n' + failed.join('\n'));
+  process.exit(1);
+}
+console.log(`\n全部 ${results.length}/${results.length} 项通过`);
