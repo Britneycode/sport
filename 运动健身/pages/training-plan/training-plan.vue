@@ -5,7 +5,7 @@
       <view class="nav-status-bar" :style="{ height: statusBarHeight + 'px' }"></view>
       <view class="nav-content">
         <view class="nav-back" @click="goBack">
-          <image class="icon" src="/static/icons/arrow-white.png" />
+          <sport-icon name="arrow-left" :size="34" color="#ffffff" />
         </view>
         <view class="nav-title">我的训练计划</view>
         <view class="nav-add" @click="openCreateModal">+ 新建</view>
@@ -29,7 +29,7 @@
         <!-- 已解锁成就徽章墙 -->
         <view v-if="achievements.length" class="badge-wall">
           <view v-for="item in achievements" :key="item.id" class="badge-chip">
-            <text class="badge-star">★</text>
+            <sport-icon name="award" :size="26" color="#0f766e" />
             <text class="badge-name">{{ item.badgeTitle }}</text>
             <text class="badge-plan">· {{ item.title }}</text>
           </view>
@@ -71,7 +71,7 @@
               <view class="plan-tags">
                 <text class="tag-type">{{ plan.typeLabel }}</text>
                 <text v-if="plan.status === 'paused'" class="tag-paused">已暂停</text>
-                <text v-else-if="plan.achieved" class="tag-achieved">★ 已达成 · {{ plan.badgeTitle }}</text>
+                <text v-else-if="plan.achieved" class="tag-achieved">已达成 · {{ plan.badgeTitle }}</text>
                 <text v-else class="tag-active">进行中</text>
               </view>
             </view>
@@ -221,13 +221,21 @@
       </view>
     </view>
   </view>
+  <undo-snackbar
+    :visible="undoVisible"
+    :message="undoMessage"
+    :tick-key="undoTick"
+    @undo="handleUndoAction"
+  />
 </template>
 
 <script setup>
+import UndoSnackbar from '@/components/undo-snackbar.vue'
+import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { resetThrottle, throttledFetch } from '@/common/stats-cache.js'
+import { resetThrottle } from '@/common/stats-cache.js'
 
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
@@ -345,14 +353,14 @@ const loadPlans = async () => {
     notifyAchievements(res.newlyAchieved)
   } catch (e) {
     console.error('[sport-user] getTrainingPlans failed', e)
-    uni.showToast({ title: e.errMsg || '训练计划加载失败', icon: 'none' })
+    uni.showToast({ title: '训练计划加载失败', icon: 'none' })
   } finally {
     loading.value = false
   }
 }
 
 onShow(() => {
-  throttledFetch('training-plan', loadPlans)
+  loadPlans()
 })
 
 const goBack = () => {
@@ -428,44 +436,107 @@ const submitPlan = async () => {
     notifyAchievements(res.newlyAchieved)
   } catch (e) {
     console.error('[sport-user] save training plan failed', e)
-    uni.showToast({ title: e.errMsg || '保存训练计划失败', icon: 'none' })
+    uni.showToast({ title: '保存训练计划失败', icon: 'none' })
   } finally {
     submitting.value = false
   }
 }
 
+const undoVisible = ref(false)
+const undoMessage = ref('')
+const undoTick = ref(0)
+let undoTimer = null
+let pendingCommit = null
+let pendingRollback = null
+
+const flushPendingAction = async () => {
+  if (undoTimer) {
+    clearTimeout(undoTimer)
+    undoTimer = null
+  }
+  undoVisible.value = false
+  const commit = pendingCommit
+  pendingCommit = null
+  pendingRollback = null
+  if (commit) await commit()
+}
+
+const scheduleUndoAction = async (msg, rollbackFn, commitFn) => {
+  if (pendingCommit) await flushPendingAction()
+  undoMessage.value = msg
+  pendingRollback = rollbackFn
+  pendingCommit = commitFn
+  undoTick.value += 1
+  undoVisible.value = true
+  undoTimer = setTimeout(() => {
+    flushPendingAction()
+  }, 5000)
+}
+
+const handleUndoAction = () => {
+  if (undoTimer) {
+    clearTimeout(undoTimer)
+    undoTimer = null
+  }
+  undoVisible.value = false
+  const rollback = pendingRollback
+  pendingCommit = null
+  pendingRollback = null
+  if (rollback) rollback()
+}
+
 const togglePlanStatus = async (plan) => {
-  const nextStatus = plan.status === 'paused' ? 'active' : 'paused'
+  const prevStatus = plan.status
+  const nextStatus = prevStatus === 'paused' ? 'active' : 'paused'
+  plan.status = nextStatus
   try {
     const res = await userApi.updateTrainingPlan(plan.id, { status: nextStatus })
     resetThrottle()
     await loadPlans()
-    uni.showToast({ title: nextStatus === 'active' ? '计划已恢复' : '计划已暂停', icon: 'none' })
     notifyAchievements(res.newlyAchieved)
+    scheduleUndoAction(
+      nextStatus === 'active' ? `已恢复「${plan.title}」` : `已暂停「${plan.title}」`,
+      async () => {
+        try {
+          await userApi.updateTrainingPlan(plan.id, { status: prevStatus })
+          resetThrottle()
+          await loadPlans()
+        } catch (err) {
+          console.error('[sport-user] undo togglePlanStatus failed', err)
+        }
+      },
+      null
+    )
   } catch (e) {
+    plan.status = prevStatus
     console.error('[sport-user] togglePlanStatus failed', e)
-    uni.showToast({ title: e.errMsg || '状态更新失败', icon: 'none' })
+    uni.showToast({ title: '状态更新失败，请稍后重试', icon: 'none' })
   }
 }
 
 const confirmDelete = (plan) => {
-  uni.showModal({
-    title: '删除训练计划',
-    content: `确定删除「${plan.title}」吗？删除后不可恢复。`,
-    confirmColor: '#d94b4b',
-    success: async (res) => {
-      if (!res.confirm) return
+  // 撤销优于确认：立即乐观移除，5 秒后真正提交删除，期间可一键撤销
+  const idx = plans.value.findIndex(item => item.id === plan.id)
+  if (idx === -1) return
+  const snapshot = plans.value[idx]
+  plans.value.splice(idx, 1)
+  scheduleUndoAction(
+    `已删除「${plan.title}」`,
+    () => {
+      plans.value.splice(Math.min(idx, plans.value.length), 0, snapshot)
+    },
+    async () => {
       try {
         await userApi.deleteTrainingPlan(plan.id)
         resetThrottle()
         await loadPlans()
-        uni.showToast({ title: '训练计划已删除', icon: 'none' })
       } catch (e) {
+        plans.value.splice(Math.min(idx, plans.value.length), 0, snapshot)
         console.error('[sport-user] deleteTrainingPlan failed', e)
-        uni.showToast({ title: e.errMsg || '删除失败', icon: 'none' })
+        uni.showToast({ title: '删除失败，已恢复该计划', icon: 'none' })
       }
     }
-  })
+  )
 }
 </script>
 
@@ -477,7 +548,7 @@ const confirmDelete = (plan) => {
   flex-direction: column;
 }
 .nav-bar {
-  background: linear-gradient(120deg, #12399a, var(--blue));
+  background: var(--accent);
   color: #ffffff;
   padding: 0 32rpx 24rpx;
 }
@@ -517,7 +588,7 @@ const confirmDelete = (plan) => {
 .bottom-placeholder { height: 120rpx; }
 
 .achieve-hero {
-  background: linear-gradient(135deg, #163e9e, #2563eb);
+  background: var(--accent);
   border-radius: var(--radius);
   padding: 36rpx 32rpx;
   color: #ffffff;
