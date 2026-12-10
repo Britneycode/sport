@@ -24,8 +24,16 @@ const check = async (name, fn) => {
 };
 
 // 轻量内存 uniCloud DB 模拟，用于直接跑真实 sport-user 云对象方法
-function createMockEnv(seed = {}) {
+function createMockEnv(seed = {}, options = {}) {
   let seq = 1;
+  // 缺表模拟：uniCloud 对不存在的集合会抛 DATABASE_COLLECTION_NOT_EXIST。
+  // 少了这层，读接口「计划表没部署就整体挂掉」的问题在测试里完全看不见。
+  const missing = new Set(options.missing || []);
+  const missingError = (name) => {
+    const e = new Error(`collection ${name} not exists`);
+    e.errCode = 'DATABASE_COLLECTION_NOT_EXIST';
+    return e;
+  };
   const store = {
     'sport-course': [...(seed['sport-course'] || [])],
     'sport-favorites': [...(seed['sport-favorites'] || [])],
@@ -69,6 +77,11 @@ function createMockEnv(seed = {}) {
   };
 
   const collection = (name) => {
+    if (missing.has(name)) {
+      const boom = () => { throw missingError(name); };
+      const dead = { where: boom, orderBy: boom, limit: boom, field: boom, get: boom, count: boom, add: boom, doc: boom, remove: boom, update: boom, aggregate: boom };
+      return dead;
+    }
     if (!store[name]) store[name] = [];
     const makeQuery = (cond = {}, sortField = null, sortDir = 'asc', limitN = null) => ({
       where(c) { return makeQuery({ ...cond, ...c }, sortField, sortDir, limitN); },
@@ -224,6 +237,8 @@ await check('身高/体重保存与 BMI 计算及历史身高兜底正确', asyn
   assert(r1.metric.bmiLabel === '正常', `BMI 分类应为正常，实际 ${r1.metric.bmiLabel}`);
 
   // 后续仅录入体重时，个人中心应沿用最近身高计算 BMI
+  // 真实场景两次保存不会落在同一毫秒，这里显式隔开，避免 recorded_at 并列时排序不确定
+  await new Promise((resolve) => setTimeout(resolve, 2));
   await api.saveBodyMetric({ weight: 70 });
   const prof = await api.getProfile();
   assert(prof.latestBody && prof.latestBody.height === 175, '未填身高时应兜底沿用最近身高 175');
@@ -332,6 +347,98 @@ await check('打卡与完成训练实时触发训练目标成就解锁', async (
     'finishTraining 达标后应返回 newlyAchieved 燃脂王者成就');
 });
 
+await check('计划表未部署时，首页/记录/个人中心降级不报错', async () => {
+  const { callAs } = createMockEnv({}, { missing: ['sport-training-plans'] });
+  const api = callAs('user_a');
+
+  const prof = await api.getProfile();
+  assert(prof.planSummary && prof.planSummary.totalCount === 0, '计划表缺失时 getProfile 应返回空 planSummary');
+  assert(Array.isArray(prof.achievements) && prof.achievements.length === 0, '计划表缺失时 achievements 应为空数组');
+
+  const home = await api.getHome();
+  assert(home.planSummary && home.planSummary.activeCount === 0, '计划表缺失时 getHome 应返回空 planSummary');
+  assert(typeof home.unreadCount === 'number', '计划表缺失不应影响首页其他字段');
+
+  const recs = await api.getRecords(5);
+  assert(recs.planSummary && recs.planSummary.totalCount === 0, '计划表缺失时 getRecords 应返回空 planSummary');
+});
+
+await check('成就跨周期保留：achieved_at 写过后不再随当期达标消失', async () => {
+  const now = Date.now();
+  const { store, callAs } = createMockEnv({
+    'sport-training-records': [
+      { _id: 'r1', user_id: 'user_a', status: 'completed', started_at: new Date(now - 3600_000), duration_minutes: 40, calories: 320 },
+      { _id: 'r2', user_id: 'user_a', status: 'completed', started_at: new Date(now - 1800_000), duration_minutes: 50, calories: 380 },
+    ],
+  });
+  const api = callAs('user_a');
+  await api.createTrainingPlan({ title: '周练 2 次', goalType: 'weekly_count', targetValue: 2 });
+
+  const inWeek = await api.getTrainingPlans();
+  assert(inWeek.achievements.length === 1 && inWeek.summary.achievedCount === 1, '本周应看到 1 条成就');
+
+  // 把两条记录挪到上一周，模拟跨周：当期不再达标，但成就墙要留着
+  store['sport-training-records'].forEach((r) => { r.started_at = new Date(now - 8 * 24 * 3600 * 1000); });
+  const nextWeek = await api.getTrainingPlans();
+  assert(nextWeek.list[0].achieved === false, '跨周后当期进度应回到未达标');
+  assert(nextWeek.achievements.length === 1, `跨周后成就墙应保留 1 条，实际 ${nextWeek.achievements.length}`);
+  assert(nextWeek.summary.achievedCount === 1, 'summary.achievedCount 应为累计达成');
+  assert(nextWeek.summary.periodAchievedCount === 0, 'summary.periodAchievedCount 应为本期达标数（0）');
+  assert(nextWeek.newlyAchieved.length === 0, '跨周不应重复触发 newlyAchieved');
+});
+
+await check('计划数量上限：超过 MAX_PLANS 时明确拒绝，而不是静默从列表消失', async () => {
+  const { store, callAs } = createMockEnv();
+  const api = callAs('user_a');
+  for (let i = 1; i <= 20; i += 1) {
+    await api.createTrainingPlan({ title: `计划${i}`, goalType: 'weekly_minutes', targetValue: 60 });
+  }
+  let errCode = '';
+  try {
+    await api.createTrainingPlan({ title: '第 21 个', goalType: 'weekly_minutes', targetValue: 60 });
+  } catch (e) {
+    errCode = e.errCode;
+  }
+  assert(errCode === 'SPORT_PLAN_LIMIT', `第 21 个计划应被拒绝（SPORT_PLAN_LIMIT），实际 ${errCode || '创建成功'}`);
+  assert(store['sport-training-plans'].length === 20, '被拒绝后库里仍应是 20 条');
+});
+
+await check('weekly_target 稳定跟随「最早创建的活跃周计划」，暂停/删除后回落', async () => {
+  const { store, callAs } = createMockEnv();
+  const api = callAs('user_a');
+  const patchRow = (id, fields) => Object.assign(store['sport-training-plans'].find((p) => p._id === id), fields);
+
+  const a = await api.createTrainingPlan({ title: '每周 4 次', goalType: 'weekly_count', targetValue: 4 });
+  patchRow(a.id, { created_at: new Date(Date.now() - 60_000) });   // 明确 A 更早
+  assert(store['sport-training-goals'][0].weekly_target === 4, '首个周计划应同步 weekly_target=4');
+
+  const b = await api.createTrainingPlan({ title: '每周 7 次', goalType: 'weekly_count', targetValue: 7 });
+  assert(store['sport-training-goals'][0].weekly_target === 4,
+    `新增第二个周计划不该顶掉首页口径，实际 ${store['sport-training-goals'][0].weekly_target}`);
+
+  // 编辑「最早那个」的目标 → 口径跟着走
+  await api.updateTrainingPlan(a.id, { targetValue: 6 });
+  assert(store['sport-training-goals'][0].weekly_target === 6, '编辑最早的计划后 weekly_target 应变成 6');
+
+  // 暂停 A → 轮到还在活跃的 B
+  await api.updateTrainingPlan(a.id, { status: 'paused' });
+  assert(store['sport-training-goals'][0].weekly_target === 7, '暂停后应轮到 B（7）');
+
+  // 删掉 B → 没有活跃周计划，回落默认 5
+  await api.deleteTrainingPlan(b.id);
+  assert(store['sport-training-goals'][0].weekly_target === 5, '没有活跃周计划时应回落到默认 5');
+});
+
+await check('身体数据重复保存不追加重复快照', async () => {
+  const { store, callAs } = createMockEnv();
+  const api = callAs('user_a');
+  await api.saveBodyMetric({ height: 175, weight: 68 });
+  await api.saveBodyMetric({ height: 175, weight: 68 });
+  assert(store['sport-body-metrics'].length === 1, `相同数值重复保存应只留 1 条，实际 ${store['sport-body-metrics'].length}`);
+  await api.saveBodyMetric({ height: 175, weight: 69 });
+  assert(store['sport-body-metrics'].length === 2, '数值变化应正常追加一条');
+});
+
 await check('两端 schema 同步、pages.json 路由与跨页联动接线完整', () => {
   for (const name of ['sport-body-metrics.schema.json', 'sport-training-plans.schema.json']) {
     const miniDoc = JSON.parse(stripComments(readFileSync(join(MINI, 'uniCloud-aliyun', 'database', name), 'utf8')));
@@ -349,20 +456,30 @@ await check('两端 schema 同步、pages.json 路由与跨页联动接线完整
   const pagesJson = readFileSync(join(MINI, 'pages.json'), 'utf8');
   assert(pagesJson.includes('pages/training-plan/training-plan'), 'pages.json 未注册 training-plan 页面');
 
+  // 接线断言必须打到模板上的绑定本身：只判断「函数名出现在文件里」时，
+  // 把 @click 删掉、只留函数定义，测试照样绿（这个坑踩过一次）。
   const profileVue = readFileSync(join(MINI, 'pages', 'profile', 'profile.vue'), 'utf8');
-  assert(profileVue.includes('bodyForm.height') && profileVue.includes('/pages/training-plan/training-plan'),
-    'profile.vue 缺少身高字段或训练计划跳转');
+  assert(/class="goal-card card"[^>]*@click="openTrainingPlan"/.test(profileVue),
+    '个人中心「我的训练计划」卡片没有绑定 openTrainingPlan');
+  assert(/class="body-strip"[^>]*@click="openPanel\('body'\)"/.test(profileVue),
+    '个人中心身高体重条没有绑定身体数据面板');
+  assert(/id="body-height"|身高（cm）/.test(profileVue), 'profile.vue 缺少身高输入项');
+  assert(/\.height/.test(profileVue) && profileVue.includes('bodyForm.height'), 'profile.vue 缺少身高字段绑定');
 
   const homeVue = readFileSync(join(MINI, 'pages', 'home', 'home.vue'), 'utf8');
-  assert(homeVue.includes('openTrainingPlan'), 'home.vue 缺少训练计划联动跳转');
+  assert(/class="hero-plan"[^>]*@click\.stop="openTrainingPlan"/.test(homeVue),
+    '首页 hero 计划卡没有绑定 openTrainingPlan');
 
   const recordsVue = readFileSync(join(MINI, 'pages', 'records', 'records.vue'), 'utf8');
-  assert(recordsVue.includes('openTrainingPlan') && recordsVue.includes('newlyAchieved'),
-    'records.vue 缺少训练计划入口或打卡成就反馈');
+  assert(/class="plan-link-card"[^>]*@click="openTrainingPlan"/.test(recordsVue),
+    '训练记录页计划入口卡没有绑定 openTrainingPlan');
+  assert(/newlyAchieved/.test(recordsVue) && /showModal/.test(recordsVue),
+    'records.vue 缺少打卡成就反馈');
 
   const detailVue = readFileSync(join(MINI, 'pages', 'course-detail', 'course-detail.vue'), 'utf8');
-  assert(detailVue.includes('newlyAchieved') && detailVue.includes(':achievements="reportData.achievements"'),
-    'course-detail.vue 缺少结训成就联动');
+  assert(detailVue.includes(':achievements="reportData.achievements"'),
+    'course-detail.vue 没有把 newlyAchieved 传给结训弹窗');
+  assert(/newlyAchieved/.test(detailVue), 'course-detail.vue 缺少结训成就联动');
 });
 
 console.log('期中测试（个人中心 + 训练计划 + 成就判断）自检：');

@@ -22,6 +22,10 @@ const LEVEL_STEP = 500
 const DEFAULT_WEEKLY_GOAL = 5
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
+// 计划列表按 limit(50) 取，超过上限的计划会从列表里消失、用户再也管不到。
+// 用创建上限把这个口子堵在源头（上限要小于列表 limit）。
+const MAX_PLANS = 20
+
 const PLAN_GOAL_TYPES = {
 	weekly_count: { label: '每周训练次数', unit: '次', min: 1, max: 14, badge: '周频达人' },
 	weekly_minutes: { label: '每周训练时长', unit: '分钟', min: 10, max: 3000, badge: '耐力先锋' },
@@ -433,9 +437,22 @@ function evaluatePlanProgress(plan, metrics) {
 	}
 }
 
-async function syncWeeklyGoalIfNeeded(uid, goalType, targetValue, status) {
-	if (goalType !== 'weekly_count' || status !== 'active') return
-	if (!Number.isInteger(targetValue) || targetValue < 1 || targetValue > 14) return
+// 把 sport-training-goals.weekly_target 对齐到「最早创建的那个活跃 weekly_count 计划」。
+// 不再由本次保存的计划直接覆盖：多个周计划并存时，最后保存的那个会盖掉别的，
+// 暂停/删除后也不会回落，首页的「本周计划」就会和计划页对不上。
+// 取最早的（而不是最新的）：新增第二个周计划不该悄悄顶掉首页一直显示的那个口径。
+async function resyncWeeklyGoal(uid) {
+	const result = await db.collection(COLLECTIONS.plans)
+		.where({ user_id: uid, status: 'active', goal_type: 'weekly_count' })
+		.orderBy('created_at', 'asc')
+		.limit(1)
+		.get()
+	const latest = result.data && result.data[0]
+	const rawTarget = latest ? Number(latest.target_value) : DEFAULT_WEEKLY_GOAL
+	// 没有活跃周计划（删除/暂停）时回落到默认值，不能让首页一直显示旧目标
+	const targetValue = Number.isInteger(rawTarget) && rawTarget >= 1 && rawTarget <= 14
+		? rawTarget
+		: DEFAULT_WEEKLY_GOAL
 	const existing = await db.collection(COLLECTIONS.goals).where({ user_id: uid }).limit(1).get()
 	if (existing.data && existing.data.length) {
 		await db.collection(COLLECTIONS.goals).doc(existing.data[0]._id).update({
@@ -514,9 +531,15 @@ async function evaluateAndPersistPlanAchievements(uid, now = Date.now(), context
 	}
 
 	const activePlans = list.filter(item => item.status === 'active')
-	const achievedPlans = activePlans.filter(item => item.achieved)
+	// 成就墙按「曾经达成」算：achieved_at 一旦写入就永久保留。
+	// 拿「当期是否达标」当判据，会让周频/时长类成就在跨周期后整墙清零，
+	// 而消息中心里的达成通知还在，两处对不上。
+	const achievedPlans = list
+		.filter(item => item.achievedAt)
+		.sort((a, b) => b.achievedAt - a.achievedAt)
+	const periodAchievedCount = activePlans.filter(item => item.achieved).length
 	const achievementRate = activePlans.length
-		? Math.round((achievedPlans.length / activePlans.length) * 100)
+		? Math.round((periodAchievedCount / activePlans.length) * 100)
 		: 0
 	const primaryPlan = activePlans[0] || list[0] || null
 	const achievements = achievedPlans.map(item => ({
@@ -535,9 +558,29 @@ async function evaluateAndPersistPlanAchievements(uid, now = Date.now(), context
 			totalCount: list.length,
 			activeCount: activePlans.length,
 			achievedCount: achievedPlans.length,
+			periodAchievedCount,
 			achievementRate,
 			primaryPlan
 		}
+	}
+}
+
+const EMPTY_PLAN_EVAL = () => ({
+	list: [],
+	newlyAchieved: [],
+	achievements: [],
+	summary: { totalCount: 0, activeCount: 0, achievedCount: 0, periodAchievedCount: 0, achievementRate: 0, primaryPlan: null }
+})
+
+// 读接口（getHome / getRecords / getProfile）里的成就判定只是附带能力：
+// 计划表还没部署、或任意一次写失败时降级成空 summary，
+// 不能让首页和个人中心跟着整条抛穿。
+async function safeEvaluatePlans(uid, now, context = {}) {
+	try {
+		return await evaluateAndPersistPlanAchievements(uid, now, context)
+	} catch (e) {
+		console.warn('[sport-user] plan evaluation failed:', e && (e.errCode || e.message))
+		return EMPTY_PLAN_EVAL()
 	}
 }
 
@@ -569,7 +612,6 @@ module.exports = {
 		const records = await getCompletedRecords(uid, previousWeekStart, now + 1, 'asc')
 		const checkins = await getAllCheckins(uid)
 		const streak = checkinSummary(checkins, now)
-		const unreadCount = await countUnread(uid)
 		const goal = await getWeeklyGoal(uid)
 
 		const sumBetween = (start, end) => records
@@ -612,6 +654,17 @@ module.exports = {
 			.get()
 		const active = activeRes.data && activeRes.data[0]
 
+		// 先做成就判定再数未读：达成会写入消息，早数会少 1 条
+		const planEval = await safeEvaluatePlans(uid, now, {
+			weeklyRecords: records.filter(item => {
+				const startedAt = toMillis(item.started_at)
+				return startedAt >= weekStart && startedAt < weekStart + 7 * DAY_MS
+			}),
+			checkins,
+			streak
+		})
+		const unreadCount = await countUnread(uid)
+
 		return {
 			todayMinutes: today.minutes,
 			todayCalories: today.calories,
@@ -630,7 +683,7 @@ module.exports = {
 			weekDailyMinutes,
 			weekHighlight: highlight,
 			unreadCount,
-			planSummary: (await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords: records.filter(item => toMillis(item.started_at) >= weekStart && toMillis(item.started_at) < weekStart + 7 * DAY_MS), checkins, streak })).summary,
+			planSummary: planEval.summary,
 			activeSession: active ? {
 				recordId: active._id,
 				courseId: active.course_id,
@@ -687,6 +740,8 @@ module.exports = {
 			.map(item => Number(String(item.date).slice(-2)))
 			.filter(Number.isInteger)
 
+		const planEval = await safeEvaluatePlans(uid, now, { weeklyRecords, checkins, streak })
+
 		return {
 			year: today.getUTCFullYear(),
 			month: today.getUTCMonth() + 1,
@@ -703,7 +758,7 @@ module.exports = {
 			monthGoal,
 			weeklyGoal: goal.weeklyTarget,
 			weeklyCompleted: weeklyRecords.length,
-			planSummary: (await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords, checkins, streak })).summary,
+			planSummary: planEval.summary,
 			continuousDays: streak.current,
 			longestStreak: streak.longest,
 			recentTotal: totalResult.total || 0,
@@ -723,7 +778,6 @@ module.exports = {
 		const checkins = await getAllCheckins(uid)
 		const streak = checkinSummary(checkins, now)
 		const favorites = await getFavoriteCourses(uid)
-		const unreadCount = await countUnread(uid)
 		const bodyResult = await db.collection(COLLECTIONS.bodyMetrics)
 			.where({ user_id: uid })
 			.orderBy('recorded_at', 'desc')
@@ -733,7 +787,8 @@ module.exports = {
 		const latestHeightRow = bodyRows.find(row => row.height !== null && row.height !== undefined)
 		const fallbackHeight = latestHeightRow ? Number(latestHeightRow.height) : null
 		const latestBody = bodyRows[0] ? compactBodyMetric(bodyRows[0], fallbackHeight) : null
-		const planEval = await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords, checkins, streak })
+		const planEval = await safeEvaluatePlans(uid, now, { weeklyRecords, checkins, streak })
+		const unreadCount = await countUnread(uid)
 
 		const experience = totals.totalMinutes * 2 + totals.totalWorkouts * 30 + checkins.length * 10
 		const level = Math.floor(experience / LEVEL_STEP) + 1
@@ -866,6 +921,10 @@ module.exports = {
 	async createTrainingPlan(payload = {}) {
 		const uid = this.uid
 		const parsed = validatePlanPayload(payload)
+		const total = await db.collection(COLLECTIONS.plans).where({ user_id: uid }).count()
+		if ((total.total || 0) >= MAX_PLANS) {
+			fail(`最多只能有 ${MAX_PLANS} 个训练计划，请先删除不再使用的计划`, 'SPORT_PLAN_LIMIT')
+		}
 		const now = new Date()
 		const result = await db.collection(COLLECTIONS.plans).add({
 			user_id: uid,
@@ -878,7 +937,7 @@ module.exports = {
 			created_at: now,
 			updated_at: now
 		})
-		await syncWeeklyGoalIfNeeded(uid, parsed.goalType, parsed.targetValue, parsed.status)
+		await resyncWeeklyGoal(uid)
 		const planEval = await evaluateAndPersistPlanAchievements(uid, now.getTime())
 		return {
 			id: result.id,
@@ -920,7 +979,7 @@ module.exports = {
 			updateData.achieved_period_key = ''
 		}
 		await db.collection(COLLECTIONS.plans).doc(planId).update(updateData)
-		await syncWeeklyGoalIfNeeded(uid, parsed.goalType, parsed.targetValue, parsed.status)
+		await resyncWeeklyGoal(uid)
 		const planEval = await evaluateAndPersistPlanAchievements(uid, now.getTime())
 		return {
 			plan: planEval.list.find(item => item.id === planId) || null,
@@ -940,6 +999,7 @@ module.exports = {
 		const existing = existingRes.data && existingRes.data[0]
 		if (!existing || existing.user_id !== uid) fail('未找到该训练计划', 'SPORT_PLAN_NOT_FOUND')
 		await db.collection(COLLECTIONS.plans).doc(planId).remove()
+		await resyncWeeklyGoal(uid)
 		const planEval = await evaluateAndPersistPlanAchievements(uid, Date.now())
 		return {
 			deleted: true,
@@ -1156,7 +1216,22 @@ module.exports = {
 		if (height !== null) data.height = height
 		if (bodyFat !== null) data.body_fat = bodyFat
 		if (waist !== null) data.waist = waist
-		const result = await db.collection(COLLECTIONS.bodyMetrics).add(data)
+		// 相同数值不重复记一条：面板会把最近一次体重预填进去，
+		// 只想补身高时连点两次保存，历史里不该多出一模一样的行。
+		const latestRes = await db.collection(COLLECTIONS.bodyMetrics)
+			.where({ user_id: uid })
+			.orderBy('recorded_at', 'desc')
+			.limit(1)
+			.get()
+		const latest = latestRes.data && latestRes.data[0]
+		const sameAsLatest = latest
+			&& Number(latest.weight) === weight
+			&& (latest.height === null || latest.height === undefined ? null : Number(latest.height)) === height
+			&& (latest.body_fat === null || latest.body_fat === undefined ? null : Number(latest.body_fat)) === bodyFat
+			&& (latest.waist === null || latest.waist === undefined ? null : Number(latest.waist)) === waist
+		const result = sameAsLatest
+			? { id: latest._id }
+			: await db.collection(COLLECTIONS.bodyMetrics).add(data)
 		const { bmi, bmiLabel } = computeBmi(height, weight)
 		return {
 			id: result.id,

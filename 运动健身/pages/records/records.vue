@@ -54,7 +54,7 @@
           </view>
           <view class="plan-link-sub">
             {{ stats.planSummary?.activeCount
-              ? `进行中 ${stats.planSummary.activeCount} 项 · 已达成 ${stats.planSummary.achievedCount} 项成就（${stats.planSummary.achievementRate}%）`
+              ? `进行中 ${stats.planSummary.activeCount} 项 · 累计达成 ${stats.planSummary.achievedCount} 项成就`
               : '去制定个性化训练计划，打卡和训练后自动判定成就' }}
           </view>
         </view>

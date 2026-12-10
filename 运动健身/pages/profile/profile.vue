@@ -388,31 +388,6 @@ const onSetNickname = () => {
   uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/userinfo/userinfo' })
 }
 
-const onGoalClick = () => {
-  uni.showModal({
-    title: '调整每周训练目标',
-    content: String(weeklyGoal.value),
-    editable: true,
-    placeholderText: '请输入 1 到 14 之间的次数',
-    success: async (res) => {
-      if (!res.confirm) return
-      const nextGoal = Number.parseInt(res.content, 10)
-      if (!Number.isInteger(nextGoal) || nextGoal < 1 || nextGoal > 14) {
-        uni.showToast({ title: '请输入 1 到 14 之间的次数', icon: 'none' })
-        return
-      }
-      try {
-        await userApi.saveWeeklyGoal(nextGoal)
-        summary.value = { ...summary.value, weeklyGoal: nextGoal }
-        uni.showToast({ title: '训练目标已更新', icon: 'none' })
-      } catch (e) {
-        console.error('[sport-user] saveWeeklyGoal failed', e)
-        uni.showToast({ title: e.errMsg || '训练目标保存失败', icon: 'none' })
-      }
-    }
-  })
-}
-
 const openPanel = async (kind) => {
   const request = ++panelRequest.value
   if (kind === 'favorites') {
@@ -449,18 +424,17 @@ const openPanel = async (kind) => {
     panel.value = { kind, title: '消息通知', loading: false }
     return
   }
+  // 训练计划改由 /pages/training-plan 独立页管理（onMenuClick 里拦走），这里只留帮助
   const content = {
-    plan: {
-      title: '训练计划',
-      text: `当前目标是每周训练 ${weeklyGoal.value} 次，本周已完成 ${completedWeeklyTrainings.value} 次。调整目标后会同步保存到云端。`,
-      ctaLabel: '调整目标',
-      action: 'goal'
-    },
     help: {
       title: '帮助与反馈',
       text: '遇到课程或训练记录问题，请联系场馆工作人员，并提供发生问题的日期和课程名称。'
     }
   }[kind]
+  if (!content) {
+    panel.value = null
+    return
+  }
   panel.value = { kind, ...content, ctaLabel: content.ctaLabel || '', action: content.action || '' }
 }
 
@@ -477,9 +451,7 @@ const openFavorite = (course) => {
 const onPanelAction = async (action) => {
   closePanel()
   await nextTick()
-  if (action === 'goal') {
-    onGoalClick()
-  } else if (action === 'records') {
+  if (action === 'records') {
     uni.switchTab({ url: '/pages/records/records' })
   } else if (action === 'courses') {
     uni.switchTab({ url: '/pages/courses/courses' })
