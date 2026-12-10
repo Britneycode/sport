@@ -16,6 +16,12 @@
 			"bsonType": "string",
 			"title": "用户ID"
 		},
+		"height": {
+			"bsonType": "double",
+			"title": "身高（cm）",
+			"minimum": 80,
+			"maximum": 250
+		},
 		"weight": {
 			"bsonType": "double",
 			"title": "体重（kg）",

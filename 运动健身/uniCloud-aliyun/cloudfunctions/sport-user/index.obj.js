@@ -8,6 +8,7 @@ const COLLECTIONS = {
 	courses: 'sport-course',
 	favorites: 'sport-favorites',
 	goals: 'sport-training-goals',
+	plans: 'sport-training-plans',
 	checkins: 'sport-checkins',
 	records: 'sport-training-records',
 	bodyMetrics: 'sport-body-metrics',
@@ -20,6 +21,28 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const LEVEL_STEP = 500
 const DEFAULT_WEEKLY_GOAL = 5
 const WEEK_LABELS = ['一', '二', '三', '四', '五', '六', '日']
+
+const PLAN_GOAL_TYPES = {
+	weekly_count: { label: '每周训练次数', unit: '次', min: 1, max: 14, badge: '周频达人' },
+	weekly_minutes: { label: '每周训练时长', unit: '分钟', min: 10, max: 3000, badge: '耐力先锋' },
+	weekly_calories: { label: '每周消耗千卡', unit: '千卡', min: 50, max: 50000, badge: '燃脂王者' },
+	streak_days: { label: '连续打卡天数', unit: '天', min: 1, max: 365, badge: '自律标兵' }
+}
+
+function computeBmi(heightCm, weightKg) {
+	const h = Number(heightCm)
+	const w = Number(weightKg)
+	if (!Number.isFinite(h) || h < 80 || h > 250 || !Number.isFinite(w) || w < 20 || w > 300) {
+		return { bmi: null, bmiLabel: '' }
+	}
+	const meters = h / 100
+	const bmi = Math.round((w / (meters * meters)) * 10) / 10
+	let bmiLabel = '正常'
+	if (bmi < 18.5) bmiLabel = '偏瘦'
+	else if (bmi >= 28) bmiLabel = '肥胖'
+	else if (bmi >= 24) bmiLabel = '偏重'
+	return { bmi, bmiLabel }
+}
 
 function fail(message, errCode = 'SPORT_ERROR') {
 	throw { errCode, errMsg: message }
@@ -221,10 +244,18 @@ function compactMessage(message) {
 	}
 }
 
-function compactBodyMetric(item) {
+function compactBodyMetric(item, fallbackHeight = null) {
+	const height = item.height === null || item.height === undefined
+		? (fallbackHeight === null || fallbackHeight === undefined ? null : Number(fallbackHeight))
+		: Number(item.height)
+	const weight = Number(item.weight)
+	const { bmi, bmiLabel } = computeBmi(height, weight)
 	return {
 		id: item._id,
-		weight: Number(item.weight),
+		height,
+		weight,
+		bmi,
+		bmiLabel,
 		bodyFat: item.body_fat === null || item.body_fat === undefined ? null : Number(item.body_fat),
 		waist: item.waist === null || item.waist === undefined ? null : Number(item.waist),
 		recordedAt: toMillis(item.recorded_at),
@@ -340,6 +371,176 @@ async function getFavoriteCourses(uid) {
 	}
 }
 
+
+function validatePlanPayload(payload = {}) {
+	const title = String(payload.title || '').trim()
+	if (!title) fail('请填写训练计划名称', 'SPORT_PLAN_TITLE_REQUIRED')
+	if (title.length > 60) fail('训练计划名称不能超过 60 字', 'SPORT_PLAN_TITLE_TOO_LONG')
+
+	const goalType = String(payload.goalType || payload.goal_type || '').trim()
+	const meta = PLAN_GOAL_TYPES[goalType]
+	if (!meta) fail('不支持的训练目标类型', 'SPORT_PLAN_TYPE_INVALID')
+
+	const targetValue = Number(payload.targetValue ?? payload.target_value)
+	if (!Number.isInteger(targetValue) || targetValue < meta.min || targetValue > meta.max) {
+		fail(`${meta.label}目标应为 ${meta.min} 到 ${meta.max} 之间的整数`, 'SPORT_PLAN_TARGET_INVALID')
+	}
+
+	const rawStatus = String(payload.status || 'active').trim()
+	const status = rawStatus === 'paused' ? 'paused' : 'active'
+	const note = String(payload.note || '').trim().slice(0, 200)
+	return { title, goalType, targetValue, status, note }
+}
+
+function evaluatePlanProgress(plan, metrics) {
+	const goalType = plan.goal_type || 'weekly_count'
+	const meta = PLAN_GOAL_TYPES[goalType] || PLAN_GOAL_TYPES.weekly_count
+	const targetValue = Math.max(1, Number(plan.target_value) || 1)
+	let currentValue = 0
+	let periodKey = metrics.weekKey
+	if (goalType === 'weekly_count') {
+		currentValue = Number(metrics.weeklyCount) || 0
+	} else if (goalType === 'weekly_minutes') {
+		currentValue = Number(metrics.weeklyMinutes) || 0
+	} else if (goalType === 'weekly_calories') {
+		currentValue = Number(metrics.weeklyCalories) || 0
+	} else if (goalType === 'streak_days') {
+		currentValue = Number(metrics.continuousDays) || 0
+		periodKey = `streak-${targetValue}`
+	}
+	const achieved = currentValue >= targetValue
+	const remaining = Math.max(0, targetValue - currentValue)
+	const progressPercent = Math.min(100, Math.round((currentValue / targetValue) * 100))
+	return {
+		id: plan._id,
+		title: plan.title || meta.label,
+		goalType,
+		typeLabel: meta.label,
+		unit: meta.unit,
+		badgeTitle: meta.badge,
+		targetValue,
+		currentValue,
+		remaining,
+		progressPercent,
+		status: plan.status === 'paused' ? 'paused' : 'active',
+		note: plan.note || '',
+		achieved,
+		periodKey,
+		achievedAt: plan.achieved_at ? toMillis(plan.achieved_at) : 0,
+		achievedDate: plan.achieved_at ? formatBodyDate(plan.achieved_at) : '',
+		createdAt: toMillis(plan.created_at),
+		updatedAt: toMillis(plan.updated_at)
+	}
+}
+
+async function syncWeeklyGoalIfNeeded(uid, goalType, targetValue, status) {
+	if (goalType !== 'weekly_count' || status !== 'active') return
+	if (!Number.isInteger(targetValue) || targetValue < 1 || targetValue > 14) return
+	const existing = await db.collection(COLLECTIONS.goals).where({ user_id: uid }).limit(1).get()
+	if (existing.data && existing.data.length) {
+		await db.collection(COLLECTIONS.goals).doc(existing.data[0]._id).update({
+			weekly_target: targetValue,
+			updated_at: new Date()
+		})
+	} else {
+		await db.collection(COLLECTIONS.goals).add({
+			user_id: uid,
+			weekly_target: targetValue,
+			updated_at: new Date()
+		})
+	}
+}
+
+async function evaluateAndPersistPlanAchievements(uid, now = Date.now(), context = {}) {
+	const weekStart = startOfWeek(now)
+	const weekKey = dateKey(weekStart)
+	const plansRes = await db.collection(COLLECTIONS.plans)
+		.where({ user_id: uid })
+		.orderBy('created_at', 'desc')
+		.limit(50)
+		.get()
+	const rawPlans = plansRes.data || []
+
+	const weeklyRecords = context.weeklyRecords || await getCompletedRecords(uid, weekStart, weekStart + 7 * DAY_MS, 'asc')
+	const checkins = context.checkins || await getAllCheckins(uid)
+	const streak = context.streak || checkinSummary(checkins, now)
+
+	const metrics = {
+		weekKey,
+		weeklyCount: weeklyRecords.length,
+		weeklyMinutes: weeklyRecords.reduce((sum, item) => sum + (Number(item.duration_minutes) || 0), 0),
+		weeklyCalories: weeklyRecords.reduce((sum, item) => sum + (Number(item.calories) || 0), 0),
+		continuousDays: streak.current
+	}
+
+	const list = []
+	const newlyAchieved = []
+	for (const plan of rawPlans) {
+		const item = evaluatePlanProgress(plan, metrics)
+		if (item.status === 'active' && item.achieved && plan.achieved_period_key !== item.periodKey) {
+			const achievedDateObj = new Date(now)
+			await db.collection(COLLECTIONS.plans).doc(plan._id).update({
+				achieved_at: achievedDateObj,
+				achieved_period_key: item.periodKey,
+				updated_at: achievedDateObj
+			})
+			item.achievedAt = now
+			item.achievedDate = formatBodyDate(now)
+
+			const msgPeriodKey = `plan:${plan._id}:${item.periodKey}`
+			const existingMsg = await db.collection(COLLECTIONS.messages)
+				.where({ user_id: uid, type: 'goal', period_key: msgPeriodKey })
+				.limit(1)
+				.get()
+			if (!existingMsg.data || !existingMsg.data.length) {
+				await createMessage(uid, {
+					type: 'goal',
+					title: `目标成就达成：${item.badgeTitle}`,
+					content: `训练计划「${item.title}」已达成（${item.currentValue}/${item.targetValue} ${item.unit}），获得「${item.badgeTitle}」成就徽章！`,
+					periodKey: msgPeriodKey
+				})
+			}
+			newlyAchieved.push({
+				id: item.id,
+				title: item.title,
+				badgeTitle: item.badgeTitle,
+				typeLabel: item.typeLabel,
+				currentValue: item.currentValue,
+				targetValue: item.targetValue,
+				unit: item.unit
+			})
+		}
+		list.push(item)
+	}
+
+	const activePlans = list.filter(item => item.status === 'active')
+	const achievedPlans = activePlans.filter(item => item.achieved)
+	const achievementRate = activePlans.length
+		? Math.round((achievedPlans.length / activePlans.length) * 100)
+		: 0
+	const primaryPlan = activePlans[0] || list[0] || null
+	const achievements = achievedPlans.map(item => ({
+		id: item.id,
+		title: item.title,
+		badgeTitle: item.badgeTitle,
+		typeLabel: item.typeLabel,
+		achievedDate: item.achievedDate || formatBodyDate(now)
+	}))
+
+	return {
+		list,
+		newlyAchieved,
+		achievements,
+		summary: {
+			totalCount: list.length,
+			activeCount: activePlans.length,
+			achievedCount: achievedPlans.length,
+			achievementRate,
+			primaryPlan
+		}
+	}
+}
+
 module.exports = {
 	_before: async function () {
 		this.response = {}
@@ -429,6 +630,7 @@ module.exports = {
 			weekDailyMinutes,
 			weekHighlight: highlight,
 			unreadCount,
+			planSummary: (await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords: records.filter(item => toMillis(item.started_at) >= weekStart && toMillis(item.started_at) < weekStart + 7 * DAY_MS), checkins, streak })).summary,
 			activeSession: active ? {
 				recordId: active._id,
 				courseId: active.course_id,
@@ -501,6 +703,7 @@ module.exports = {
 			monthGoal,
 			weeklyGoal: goal.weeklyTarget,
 			weeklyCompleted: weeklyRecords.length,
+			planSummary: (await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords, checkins, streak })).summary,
 			continuousDays: streak.current,
 			longestStreak: streak.longest,
 			recentTotal: totalResult.total || 0,
@@ -524,9 +727,13 @@ module.exports = {
 		const bodyResult = await db.collection(COLLECTIONS.bodyMetrics)
 			.where({ user_id: uid })
 			.orderBy('recorded_at', 'desc')
-			.limit(1)
+			.limit(10)
 			.get()
-		const latestBody = bodyResult.data && bodyResult.data[0] ? compactBodyMetric(bodyResult.data[0]) : null
+		const bodyRows = bodyResult.data || []
+		const latestHeightRow = bodyRows.find(row => row.height !== null && row.height !== undefined)
+		const fallbackHeight = latestHeightRow ? Number(latestHeightRow.height) : null
+		const latestBody = bodyRows[0] ? compactBodyMetric(bodyRows[0], fallbackHeight) : null
+		const planEval = await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords, checkins, streak })
 
 		const experience = totals.totalMinutes * 2 + totals.totalWorkouts * 30 + checkins.length * 10
 		const level = Math.floor(experience / LEVEL_STEP) + 1
@@ -551,7 +758,9 @@ module.exports = {
 			favoritesCount: favorites.count,
 			favoriteCourses: favorites.list,
 			unreadCount,
-			latestBody
+			latestBody,
+			planSummary: planEval.summary,
+			achievements: planEval.achievements
 		}
 	},
 
@@ -635,6 +844,112 @@ module.exports = {
 	},
 
 	/**
+	 * 训练计划列表与目标成就判定
+	 */
+	async getTrainingPlans() {
+		const uid = this.uid
+		const now = Date.now()
+		const goal = await getWeeklyGoal(uid)
+		const planEval = await evaluateAndPersistPlanAchievements(uid, now)
+		return {
+			list: planEval.list,
+			summary: planEval.summary,
+			achievements: planEval.achievements,
+			newlyAchieved: planEval.newlyAchieved,
+			weeklyGoal: goal.weeklyTarget
+		}
+	},
+
+	/**
+	 * 新增训练计划
+	 */
+	async createTrainingPlan(payload = {}) {
+		const uid = this.uid
+		const parsed = validatePlanPayload(payload)
+		const now = new Date()
+		const result = await db.collection(COLLECTIONS.plans).add({
+			user_id: uid,
+			title: parsed.title,
+			goal_type: parsed.goalType,
+			target_value: parsed.targetValue,
+			status: parsed.status,
+			note: parsed.note,
+			achieved_period_key: '',
+			created_at: now,
+			updated_at: now
+		})
+		await syncWeeklyGoalIfNeeded(uid, parsed.goalType, parsed.targetValue, parsed.status)
+		const planEval = await evaluateAndPersistPlanAchievements(uid, now.getTime())
+		return {
+			id: result.id,
+			plan: planEval.list.find(item => item.id === result.id) || null,
+			summary: planEval.summary,
+			achievements: planEval.achievements,
+			newlyAchieved: planEval.newlyAchieved
+		}
+	},
+
+	/**
+	 * 编辑训练计划
+	 */
+	async updateTrainingPlan(planId, payload = {}) {
+		const uid = this.uid
+		if (!planId) fail('缺少训练计划参数', 'SPORT_PLAN_REQUIRED')
+		const existingRes = await db.collection(COLLECTIONS.plans).doc(planId).get()
+		const existing = existingRes.data && existingRes.data[0]
+		if (!existing || existing.user_id !== uid) fail('未找到该训练计划', 'SPORT_PLAN_NOT_FOUND')
+
+		const parsed = validatePlanPayload({
+			title: payload.title !== undefined ? payload.title : existing.title,
+			goalType: payload.goalType !== undefined ? payload.goalType : (payload.goal_type !== undefined ? payload.goal_type : existing.goal_type),
+			targetValue: payload.targetValue !== undefined ? payload.targetValue : (payload.target_value !== undefined ? payload.target_value : existing.target_value),
+			status: payload.status !== undefined ? payload.status : existing.status,
+			note: payload.note !== undefined ? payload.note : existing.note
+		})
+		const targetChanged = parsed.goalType !== existing.goal_type || parsed.targetValue !== Number(existing.target_value)
+		const now = new Date()
+		const updateData = {
+			title: parsed.title,
+			goal_type: parsed.goalType,
+			target_value: parsed.targetValue,
+			status: parsed.status,
+			note: parsed.note,
+			updated_at: now
+		}
+		if (targetChanged) {
+			updateData.achieved_period_key = ''
+		}
+		await db.collection(COLLECTIONS.plans).doc(planId).update(updateData)
+		await syncWeeklyGoalIfNeeded(uid, parsed.goalType, parsed.targetValue, parsed.status)
+		const planEval = await evaluateAndPersistPlanAchievements(uid, now.getTime())
+		return {
+			plan: planEval.list.find(item => item.id === planId) || null,
+			summary: planEval.summary,
+			achievements: planEval.achievements,
+			newlyAchieved: planEval.newlyAchieved
+		}
+	},
+
+	/**
+	 * 删除训练计划
+	 */
+	async deleteTrainingPlan(planId) {
+		const uid = this.uid
+		if (!planId) fail('缺少训练计划参数', 'SPORT_PLAN_REQUIRED')
+		const existingRes = await db.collection(COLLECTIONS.plans).doc(planId).get()
+		const existing = existingRes.data && existingRes.data[0]
+		if (!existing || existing.user_id !== uid) fail('未找到该训练计划', 'SPORT_PLAN_NOT_FOUND')
+		await db.collection(COLLECTIONS.plans).doc(planId).remove()
+		const planEval = await evaluateAndPersistPlanAchievements(uid, Date.now())
+		return {
+			deleted: true,
+			id: planId,
+			summary: planEval.summary,
+			achievements: planEval.achievements
+		}
+	},
+
+	/**
 	 * 每日打卡
 	 */
 	async setCheckin(checked) {
@@ -655,9 +970,13 @@ module.exports = {
 		} else {
 			await db.collection(COLLECTIONS.checkins).where({ user_id: uid, date: key }).remove()
 		}
+		const now = Date.now()
 		const checkins = await getAllCheckins(uid)
-		const streak = checkinSummary(checkins, Date.now())
-		return { checked: !!checked, date: key, continuousDays: streak.current }
+		const streak = checkinSummary(checkins, now)
+		const planEval = checked
+			? await evaluateAndPersistPlanAchievements(uid, now, { checkins, streak })
+			: { newlyAchieved: [] }
+		return { checked: !!checked, date: key, continuousDays: streak.current, newlyAchieved: planEval.newlyAchieved }
 	},
 
 	/**
@@ -804,7 +1123,8 @@ module.exports = {
 			}
 		}
 
-		return { record: compactRecord(updated, now), completed: true }
+		const planEval = await evaluateAndPersistPlanAchievements(uid, now, { weeklyRecords })
+		return { record: compactRecord(updated, now), completed: true, newlyAchieved: planEval.newlyAchieved }
 	},
 
 	/**
@@ -820,6 +1140,7 @@ module.exports = {
 			}
 			return Math.round(parsed * 10) / 10
 		}
+		const height = numberOrNull(payload.height, 80, 250, '身高')
 		const weight = numberOrNull(payload.weight, 20, 300, '体重')
 		if (weight === null) fail('请填写体重', 'SPORT_BODY_REQUIRED')
 		const bodyFat = numberOrNull(payload.bodyFat, 1, 70, '体脂率')
@@ -832,14 +1153,19 @@ module.exports = {
 			recorded_at: now,
 			created_at: now
 		}
+		if (height !== null) data.height = height
 		if (bodyFat !== null) data.body_fat = bodyFat
 		if (waist !== null) data.waist = waist
 		const result = await db.collection(COLLECTIONS.bodyMetrics).add(data)
+		const { bmi, bmiLabel } = computeBmi(height, weight)
 		return {
 			id: result.id,
 			metric: {
 				id: result.id,
+				height,
 				weight,
+				bmi,
+				bmiLabel,
 				bodyFat,
 				waist,
 				recordedAt: now.getTime(),
