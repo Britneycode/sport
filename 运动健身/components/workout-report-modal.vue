@@ -1,17 +1,16 @@
 <template>
   <view v-if="visible" class="report-mask" @click="onClose">
     <view class="report-card" @click.stop>
-      <view class="report-badge">训练完成</view>
-      <view class="report-title">{{ courseTitle }}</view>
-      <view class="report-sub">坚持每一次流汗，身体会给你最好的反馈</view>
+      <view class="report-title">训练已完成</view>
+      <view class="report-sub">{{ courseTitle }}</view>
 
-      <view class="report-grid">
+      <view class="report-grid tabular">
         <view class="report-metric">
           <text class="metric-val">{{ duration }}</text>
           <text class="metric-unit">训练分钟</text>
         </view>
-        <view class="report-metric highlight">
-          <text class="metric-val">{{ calories }}</text>
+        <view class="report-metric">
+          <text class="metric-val accent">{{ calories }}</text>
           <text class="metric-unit">消耗千卡</text>
         </view>
         <view class="report-metric">
@@ -20,28 +19,33 @@
         </view>
       </view>
 
-      <view v-if="achievements && achievements.length" class="achieve-box">
-        <text class="achieve-tag">★ 训练目标成就解锁</text>
-        <view v-for="item in achievements" :key="item.id" class="achieve-item">
+      <view v-if="achievements && achievements.length" class="report-section">
+        <view class="section-head">
+          <sport-icon name="award" :size="28" color="#0f766e" />
+          <text class="section-label">达成训练成就</text>
+        </view>
+        <view v-for="item in achievements" :key="item.id" class="section-item tabular">
           {{ item.badgeTitle }} · {{ item.title }}（{{ item.currentValue }}/{{ item.targetValue }} {{ item.unit }}）
         </view>
       </view>
 
-      <view v-if="aiComment || aiLoading" class="coach-box">
-        <text class="coach-tag">AI 教练复盘</text>
-        <text class="coach-text">{{ aiLoading ? '正在结合本次训练表现生成建议…' : aiComment }}</text>
+      <view v-if="aiComment || aiLoading" class="report-section">
+        <text class="section-label">本次训练建议</text>
+        <text class="section-body">{{ aiLoading ? '正在整理本次训练建议…' : aiComment }}</text>
       </view>
 
       <view class="report-actions">
         <view class="btn-secondary" @click="onViewRecords">查看记录</view>
-        <view class="btn-primary report-btn" @click="onClose">收下战报</view>
+        <view class="btn-primary report-btn" @click="onClose">完成</view>
       </view>
     </view>
   </view>
 </template>
 
 <script setup>
-const props = defineProps({
+import SportIcon from '@/components/sport-icon.vue'
+
+defineProps({
   visible: { type: Boolean, default: false },
   courseTitle: { type: String, default: '' },
   duration: { type: Number, default: 0 },
@@ -67,7 +71,7 @@ const onViewRecords = () => {
   position: fixed;
   inset: 0;
   z-index: 1000;
-  background: rgba(15, 23, 42, 0.72);
+  background: rgba(24, 24, 27, 0.56);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -75,99 +79,75 @@ const onViewRecords = () => {
 }
 .report-card {
   width: 100%;
-  background: #ffffff;
-  border-radius: 32rpx;
-  padding: 44rpx 36rpx 36rpx;
-  text-align: center;
-  box-shadow: 0 24rpx 64rpx rgba(15, 23, 42, 0.25);
-}
-.report-badge {
-  display: inline-block;
-  padding: 8rpx 24rpx;
-  border-radius: 999rpx;
-  background: #ecfdf5;
-  color: #059669;
-  font-size: 24rpx;
-  font-weight: 600;
-  margin-bottom: 16rpx;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 28rpx;
+  padding: 40rpx 32rpx 32rpx;
+  text-align: left;
 }
 .report-title {
-  font-size: 36rpx;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 40rpx;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--ink);
 }
 .report-sub {
   margin-top: 8rpx;
-  font-size: 24rpx;
-  color: #64748b;
+  font-size: 28rpx;
+  color: var(--ink-secondary);
 }
 .report-grid {
   margin-top: 32rpx;
+  padding: 24rpx 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
   display: flex;
   gap: 16rpx;
 }
 .report-metric {
   flex: 1;
-  background: #f8fafc;
-  border-radius: 20rpx;
-  padding: 24rpx 12rpx;
   display: flex;
   flex-direction: column;
-  align-items: center;
-}
-.report-metric.highlight {
-  background: #fff7ed;
+  gap: 4rpx;
 }
 .metric-val {
-  font-size: 38rpx;
-  font-weight: 700;
-  color: #0f172a;
+  font-size: 36rpx;
+  font-weight: 600;
+  color: var(--ink);
 }
-.report-metric.highlight .metric-val {
-  color: #ea580c;
+.metric-val.accent {
+  color: var(--accent);
 }
 .metric-unit {
-  margin-top: 6rpx;
-  font-size: 22rpx;
-  color: #64748b;
-}
-.achieve-box {
-  margin-top: 24rpx;
-  text-align: left;
-  background: #ecfdf5;
-  border-radius: 20rpx;
-  padding: 20rpx 24rpx;
-}
-.achieve-tag {
-  display: block;
-  font-size: 22rpx;
-  font-weight: 700;
-  color: #059669;
-  margin-bottom: 8rpx;
-}
-.achieve-item {
   font-size: 24rpx;
-  line-height: 1.55;
-  color: #065f46;
+  color: var(--muted);
 }
-.coach-box {
-  margin-top: 24rpx;
-  text-align: left;
-  background: #eff6ff;
-  border-radius: 20rpx;
-  padding: 20rpx 24rpx;
+.report-section {
+  padding: 24rpx 0;
+  border-bottom: 1px solid var(--line);
 }
-.coach-tag {
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: 10rpx;
+  margin-bottom: 10rpx;
+}
+.section-label {
   display: block;
-  font-size: 22rpx;
-  font-weight: 700;
-  color: #2563eb;
+  font-size: 26rpx;
+  font-weight: 600;
+  color: var(--ink);
   margin-bottom: 8rpx;
 }
-.coach-text {
-  font-size: 25rpx;
-  line-height: 1.55;
-  color: #1e293b;
+.section-head .section-label {
+  margin-bottom: 0;
+}
+.section-item,
+.section-body {
+  display: block;
+  font-size: 26rpx;
+  line-height: 1.6;
+  color: var(--ink-secondary);
 }
 .report-actions {
   margin-top: 32rpx;
@@ -176,19 +156,20 @@ const onViewRecords = () => {
 }
 .btn-secondary {
   flex: 1;
-  height: 84rpx;
-  line-height: 84rpx;
-  border-radius: 999rpx;
-  background: #f1f5f9;
-  color: #334155;
+  min-height: 88rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 16rpx;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
   font-size: 28rpx;
-  font-weight: 600;
+  font-weight: 500;
 }
 .report-btn {
-  flex: 1.4;
-  height: 84rpx;
-  line-height: 84rpx;
-  border-radius: 999rpx;
-  font-size: 28rpx;
+  flex: 1.3;
+  min-height: 88rpx;
+  border-radius: 16rpx;
 }
 </style>
