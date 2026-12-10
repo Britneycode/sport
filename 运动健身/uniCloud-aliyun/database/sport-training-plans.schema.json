@@ -1,0 +1,63 @@
+// 用户训练计划与目标成就记录，支持一个用户创建多条训练计划
+{
+	"bsonType": "object",
+	"required": ["user_id", "title", "goal_type", "target_value", "status", "created_at", "updated_at"],
+	"permission": {
+		"read": "'admin' in auth.role || doc.user_id == auth.uid",
+		"create": "'admin' in auth.role || 'CREATE_SPORT_TRAINING_PLANS' in auth.permission",
+		"update": "'admin' in auth.role || 'UPDATE_SPORT_TRAINING_PLANS' in auth.permission",
+		"delete": "'admin' in auth.role || 'DELETE_SPORT_TRAINING_PLANS' in auth.permission"
+	},
+	"properties": {
+		"_id": {
+			"description": "ID，系统自动生成"
+		},
+		"user_id": {
+			"bsonType": "string",
+			"title": "用户ID"
+		},
+		"title": {
+			"bsonType": "string",
+			"title": "计划名称",
+			"maxLength": 60
+		},
+		"goal_type": {
+			"bsonType": "string",
+			"title": "目标类型",
+			"enum": ["weekly_count", "weekly_minutes", "weekly_calories", "streak_days"]
+		},
+		"target_value": {
+			"bsonType": "int",
+			"title": "目标数值",
+			"minimum": 1,
+			"maximum": 100000
+		},
+		"status": {
+			"bsonType": "string",
+			"title": "计划状态",
+			"enum": ["active", "paused"]
+		},
+		"note": {
+			"bsonType": "string",
+			"title": "计划备注",
+			"maxLength": 200
+		},
+		"achieved_at": {
+			"bsonType": "timestamp",
+			"title": "最近达成时间"
+		},
+		"achieved_period_key": {
+			"bsonType": "string",
+			"title": "最近达成周期标识",
+			"maxLength": 64
+		},
+		"created_at": {
+			"bsonType": "timestamp",
+			"title": "创建时间"
+		},
+		"updated_at": {
+			"bsonType": "timestamp",
+			"title": "更新时间"
+		}
+	}
+}

@@ -133,6 +133,7 @@ const tables = [
   'sport-favorites',
   'sport-messages',
   'sport-training-goals',
+  'sport-training-plans',
   'sport-training-records',
 ];
 

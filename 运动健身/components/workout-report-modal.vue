@@ -20,6 +20,13 @@
         </view>
       </view>
 
+      <view v-if="achievements && achievements.length" class="achieve-box">
+        <text class="achieve-tag">★ 训练目标成就解锁</text>
+        <view v-for="item in achievements" :key="item.id" class="achieve-item">
+          {{ item.badgeTitle }} · {{ item.title }}（{{ item.currentValue }}/{{ item.targetValue }} {{ item.unit }}）
+        </view>
+      </view>
+
       <view v-if="aiComment || aiLoading" class="coach-box">
         <text class="coach-tag">AI 教练复盘</text>
         <text class="coach-text">{{ aiLoading ? '正在结合本次训练表现生成建议…' : aiComment }}</text>
@@ -41,6 +48,7 @@ const props = defineProps({
   calories: { type: Number, default: 0 },
   doneLessons: { type: Number, default: 0 },
   totalLessons: { type: Number, default: 0 },
+  achievements: { type: Array, default: () => [] },
   aiComment: { type: String, default: '' },
   aiLoading: { type: Boolean, default: false }
 })
@@ -122,6 +130,25 @@ const onViewRecords = () => {
   margin-top: 6rpx;
   font-size: 22rpx;
   color: #64748b;
+}
+.achieve-box {
+  margin-top: 24rpx;
+  text-align: left;
+  background: #ecfdf5;
+  border-radius: 20rpx;
+  padding: 20rpx 24rpx;
+}
+.achieve-tag {
+  display: block;
+  font-size: 22rpx;
+  font-weight: 700;
+  color: #059669;
+  margin-bottom: 8rpx;
+}
+.achieve-item {
+  font-size: 24rpx;
+  line-height: 1.55;
+  color: #065f46;
 }
 .coach-box {
   margin-top: 24rpx;

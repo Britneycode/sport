@@ -147,7 +147,19 @@
     </view>
 
     <!-- 训练完成报告弹窗 -->
-    <WorkoutReportModal :visible="reportVisible" :report="reportData" @close="onReportClose" />
+    <WorkoutReportModal
+      :visible="reportVisible"
+      :course-title="displayTitle"
+      :duration="reportData.duration"
+      :calories="reportData.calories"
+      :done-lessons="reportData.doneLessons"
+      :total-lessons="reportData.totalLessons"
+      :achievements="reportData.achievements"
+      :ai-comment="aiComment"
+      :ai-loading="aiLoading"
+      @close="onReportClose"
+      @view-records="openRecords"
+    />
   </view>
 </template>
 
@@ -156,6 +168,7 @@ import { ref, computed, onMounted } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
 import { useWorkoutSession } from '@/common/use-workout-session.js'
+import { resetThrottle } from '@/common/stats-cache.js'
 import WorkoutReportModal from '@/components/workout-report-modal.vue'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
@@ -206,7 +219,7 @@ const lessonDone = (idx) => Object.prototype.hasOwnProperty.call(lessonCaloriesM
 // 沉浸式连续跟练状态机：计时、>=85% 进度触发、播完自动休息连播下一个。
 // 记消耗回调与 loadCourseState 内同一套 userApi.logLesson 逐动作记账逻辑保持一致。
 const reportVisible = ref(false)
-const reportData = ref({ duration: 0, calories: 0, doneLessons: 0, totalLessons: 0 })
+const reportData = ref({ duration: 0, calories: 0, doneLessons: 0, totalLessons: 0, achievements: [] })
 const session = useWorkoutSession({
   phases: computed(() => phases.value),
   activeRecord: computed(() => activeRecord.value),
@@ -466,10 +479,11 @@ const onTraining = async () => {
       uni.showToast({ title: '训练已开始，看完动作视频会自动计入消耗', icon: 'none' })
       return
     }
-    const { record } = await userApi.finishTraining(activeRecord.value.id)
+    const { record, newlyAchieved } = await userApi.finishTraining(activeRecord.value.id)
     activeRecord.value = null
     lessonCaloriesMap.value = {}
-    // 完成整节课：打开报告弹窗；时长/消耗以云端返回为准，动作完成数以云端日志为准。
+    resetThrottle()
+    // 完成整节课：打开报告弹窗；时长/消耗以云端返回为准，并附带本次新达成的目标成就。
     const doneCount = Array.isArray(record.lesson_logs)
       ? record.lesson_logs.filter(item => item && item.name).length
       : 0
@@ -477,7 +491,8 @@ const onTraining = async () => {
       duration: record.duration,
       calories: record.calories,
       doneLessons: doneCount,
-      totalLessons: phases.value.length
+      totalLessons: phases.value.length,
+      achievements: Array.isArray(newlyAchieved) ? newlyAchieved : []
     }
     reportVisible.value = true
     uni.showToast({ title: `已保存 ${record.duration} 分钟 · ${record.calories} 千卡`, icon: 'none' })
@@ -494,6 +509,10 @@ const onTraining = async () => {
   } finally {
     trainingPending.value = false
   }
+}
+
+const openRecords = () => {
+  uni.switchTab({ url: '/pages/records/records' })
 }
 
 const goBack = () => {

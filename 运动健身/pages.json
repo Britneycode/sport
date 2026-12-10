@@ -36,6 +36,13 @@
 			}
 		},
 		{
+			"path": "pages/training-plan/training-plan",
+			"style": {
+				"navigationStyle": "custom",
+				"navigationBarTitleText": "训练计划"
+			}
+		},
+		{
 			"path": "uni_modules/uni-id-pages/pages/userinfo/deactivate/deactivate",
 			"style": {
 				"navigationBarTitleText": "注销账号"
@@ -195,6 +202,7 @@
 			"pages/home/home",
 			"pages/records/records",
 			"pages/profile/profile",
+			"pages/training-plan/training-plan",
 			"uni_modules/uni-id-pages/pages/userinfo/userinfo"
 		],
 		"resToLogin": true

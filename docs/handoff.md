@@ -2,6 +2,23 @@
 
 更新于 2026-12-08。事项完成后删除对应条目。
 
+## 本轮完成（2026-12-10，期中测试：个人中心 + 训练计划 + 目标成就）
+
+- 个人中心新增身高/体重/BMI 展示与录入（`sport-body-metrics.height`，README/面板都可改）；
+  历史里没填身高的记录用「最近一条有身高的记录」兜底算 BMI。
+- 新增独立页 `pages/training-plan/training-plan`：多计划新增 / 编辑 / 删除 / 暂停，
+  四类目标（每周次数、每周时长、每周消耗、连续打卡天数）。
+- 新增云对象方法 `getTrainingPlans` / `createTrainingPlan` / `updateTrainingPlan` / `deleteTrainingPlan`，
+  成就判定在完成训练、打卡、以及三个统计读接口里触发。
+- 新增表 `sport-training-plans`（两端 schema 一致），`sport-body-metrics` 加 `height`。
+- 首页 hero 卡 / 训练记录页计划入口 / 结训弹窗成就条 均已接线。
+
+### 待部署（HBuilderX 手动）
+
+- [ ] 上传 DB Schema：`sport-training-plans`（新集合）与 `sport-body-metrics`（新增 height），两端文件一致，任一端上传
+- [ ] 上传部署云对象：`sport-user`（否则小程序调 `getTrainingPlans` 会报 Method not found）
+- [ ] 真机验证：个人中心填身高体重 → 看 BMI；新增/编辑/删除计划；完成训练或打卡触发成就；首页与记录页入口可跳转
+
 ## 本轮完成（2026-12-08，阶段三 AI 教练接线）
 
 - 新增云对象 `sport-ai`（每周训练计划编排 + 训后复盘点评）与 `sport-ai-plans` 表，两端 schema 一致。

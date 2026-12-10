@@ -27,6 +27,23 @@
             <image class="icon" src="/static/icons/settings-white.png" />
           </view>
         </view>
+        <!-- 个人信息：身高 / 体重 / BMI（点击可快速编辑） -->
+        <view v-if="isLoggedIn" class="body-strip" @click="openPanel('body')">
+          <view class="body-strip-item">
+            <text class="body-strip-label">身高</text>
+            <text class="body-strip-val">{{ summary.latestBody?.height ? summary.latestBody.height + ' cm' : '待完善' }}</text>
+          </view>
+          <view class="body-strip-sep"></view>
+          <view class="body-strip-item">
+            <text class="body-strip-label">体重</text>
+            <text class="body-strip-val">{{ summary.latestBody?.weight ? summary.latestBody.weight + ' kg' : '待完善' }}</text>
+          </view>
+          <view class="body-strip-sep"></view>
+          <view class="body-strip-item">
+            <text class="body-strip-label">BMI</text>
+            <text class="body-strip-val">{{ summary.latestBody?.bmi ? summary.latestBody.bmi + ' ' + summary.latestBody.bmiLabel : '点击录入' }}</text>
+          </view>
+        </view>
         <view v-if="isLoggedIn" class="level-progress">
           <view class="progress-copy">
             <text>距 Lv.{{ summary.level + 1 }} 还需 {{ summary.nextLevelExp }} 经验</text>
@@ -54,14 +71,24 @@
         </view>
       </view>
 
-      <!-- 我的训练目标 -->
-      <view class="goal-card card" @click="onGoalClick">
+      <!-- 我的训练计划（点击进入独立训练计划页面） -->
+      <view class="goal-card card" @click="openTrainingPlan">
         <view class="goal-icon"><image class="icon" src="/static/icons/target-orange.png" /></view>
         <view class="goal-copy">
-          <view class="title-md">我的训练目标</view>
-          <view class="meta">每周训练 {{ summary.weeklyGoal }} 次 · 已完成 {{ summary.completedWeeklyTrainings }} 次</view>
+          <view class="goal-title-row">
+            <view class="title-md">我的训练计划</view>
+            <text v-if="summary.planSummary?.achievedCount" class="goal-badge">
+              ★ 已达成 {{ summary.planSummary.achievedCount }} 项
+            </text>
+          </view>
+          <view class="meta">{{ planSubtitle }}</view>
           <view class="progress-track">
             <view class="progress-fill" :style="{ width: goalProgress + '%' }"></view>
+          </view>
+          <view v-if="summary.achievements && summary.achievements.length" class="profile-badges">
+            <text v-for="ach in summary.achievements.slice(0, 3)" :key="ach.id" class="profile-badge-chip">
+              ★ {{ ach.badgeTitle }}
+            </text>
           </view>
         </view>
         <image class="icon" src="/static/icons/chevron-ink.png" />
@@ -121,6 +148,10 @@
         <view v-else-if="panel.kind === 'body'" class="body-panel">
           <view class="body-form">
             <view class="body-field">
+              <text class="body-label">身高（cm）</text>
+              <input v-model="bodyForm.height" class="body-input" type="digit" placeholder="例如 172" placeholder-class="body-placeholder" />
+            </view>
+            <view class="body-field">
               <text class="body-label">体重（kg）</text>
               <input v-model="bodyForm.weight" class="body-input" type="digit" placeholder="例如 65.5" placeholder-class="body-placeholder" />
             </view>
@@ -137,7 +168,9 @@
           <view class="body-history" v-if="bodyMetrics.length">
             <view v-for="item in bodyMetrics" :key="item.id" class="body-row">
               <text class="body-date">{{ item.date }}</text>
+              <text v-if="item.height !== null && item.height !== undefined" class="body-value">{{ item.height }} cm</text>
               <text class="body-value">{{ item.weight }} kg</text>
+              <text v-if="item.bmi" class="body-value">BMI {{ item.bmi }}</text>
               <text v-if="item.bodyFat !== null" class="body-value">体脂 {{ item.bodyFat }}%</text>
               <text v-if="item.waist !== null" class="body-value">腰围 {{ item.waist}} cm</text>
             </view>
@@ -209,18 +242,29 @@ const createEmptySummary = () => ({
   favoritesCount: 0,
   favoriteCourses: [],
   unreadCount: 0,
-  latestBody: null
+  latestBody: null,
+  planSummary: { totalCount: 0, activeCount: 0, achievedCount: 0, achievementRate: 0, primaryPlan: null },
+  achievements: []
 })
 // 先用上次的结果占位，避免切回页面时等级/统计先闪 0 再跳成真实数字
 const summary = ref({ ...createEmptySummary(), ...(readStatsCache('profile', store.userInfo?._id) || {}) })
 const favoriteCourses = computed(() => summary.value.favoriteCourses || [])
 const weeklyGoal = computed(() => summary.value.weeklyGoal)
 const completedWeeklyTrainings = computed(() => summary.value.completedWeeklyTrainings)
-const goalProgress = computed(() =>
-  Math.min(100, Math.round((completedWeeklyTrainings.value / Math.max(1, weeklyGoal.value)) * 100))
-)
+const primaryPlan = computed(() => summary.value.planSummary?.primaryPlan || null)
+const goalProgress = computed(() => {
+  if (primaryPlan.value) return Number(primaryPlan.value.progressPercent) || 0
+  return Math.min(100, Math.round((completedWeeklyTrainings.value / Math.max(1, weeklyGoal.value)) * 100))
+})
+const planSubtitle = computed(() => {
+  if (primaryPlan.value) {
+    const p = primaryPlan.value
+    return `${p.title} · ${p.currentValue}/${p.targetValue} ${p.unit}`
+  }
+  return `每周训练 ${summary.value.weeklyGoal} 次 · 已完成 ${summary.value.completedWeeklyTrainings} 次`
+})
 const bodyMetrics = ref([])
-const bodyForm = ref({ weight: '', bodyFat: '', waist: '' })
+const bodyForm = ref({ height: '', weight: '', bodyFat: '', waist: '' })
 const messages = ref([])
 const panel = ref(null)
 const panelRequest = ref(0)
@@ -232,12 +276,21 @@ const menus = computed(() => [
     label: '我的收藏',
     value: summary.value.favoritesCount ? `${summary.value.favoritesCount} 节课程` : '暂无收藏'
   },
-  { key: 'plan', icon: 'calendar', label: '训练计划', value: `${summary.value.weeklyGoal} 次/周` },
+  {
+    key: 'plan',
+    icon: 'calendar',
+    label: '我的训练计划',
+    value: summary.value.planSummary?.totalCount
+      ? `共 ${summary.value.planSummary.totalCount} 项 · 达成 ${summary.value.planSummary.achievedCount} 项`
+      : `${summary.value.weeklyGoal} 次/周`
+  },
   {
     key: 'body',
     icon: 'chart',
-    label: '身体数据',
-    value: summary.value.latestBody ? `${summary.value.latestBody.weight} kg` : '暂无记录'
+    label: '身高与身体数据',
+    value: summary.value.latestBody
+      ? `${summary.value.latestBody.height ? summary.value.latestBody.height + 'cm / ' : ''}${summary.value.latestBody.weight}kg`
+      : '待完善'
   },
   {
     key: 'notifications',
@@ -335,31 +388,6 @@ const onSetNickname = () => {
   uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/userinfo/userinfo' })
 }
 
-const onGoalClick = () => {
-  uni.showModal({
-    title: '调整每周训练目标',
-    content: String(weeklyGoal.value),
-    editable: true,
-    placeholderText: '请输入 1 到 14 之间的次数',
-    success: async (res) => {
-      if (!res.confirm) return
-      const nextGoal = Number.parseInt(res.content, 10)
-      if (!Number.isInteger(nextGoal) || nextGoal < 1 || nextGoal > 14) {
-        uni.showToast({ title: '请输入 1 到 14 之间的次数', icon: 'none' })
-        return
-      }
-      try {
-        await userApi.saveWeeklyGoal(nextGoal)
-        summary.value = { ...summary.value, weeklyGoal: nextGoal }
-        uni.showToast({ title: '训练目标已更新', icon: 'none' })
-      } catch (e) {
-        console.error('[sport-user] saveWeeklyGoal failed', e)
-        uni.showToast({ title: e.errMsg || '训练目标保存失败', icon: 'none' })
-      }
-    }
-  })
-}
-
 const openPanel = async (kind) => {
   const request = ++panelRequest.value
   if (kind === 'favorites') {
@@ -377,10 +405,16 @@ const openPanel = async (kind) => {
     return
   }
   if (kind === 'body') {
-    panel.value = { kind, title: '身体数据', loading: true }
+    bodyForm.value = {
+      height: summary.value.latestBody?.height ? String(summary.value.latestBody.height) : '',
+      weight: summary.value.latestBody?.weight ? String(summary.value.latestBody.weight) : '',
+      bodyFat: '',
+      waist: ''
+    }
+    panel.value = { kind, title: '身高与身体数据', loading: true }
     await loadBodyMetrics()
     if (request !== panelRequest.value) return
-    panel.value = { kind, title: '身体数据', loading: false }
+    panel.value = { kind, title: '身高与身体数据', loading: false }
     return
   }
   if (kind === 'notifications') {
@@ -390,18 +424,17 @@ const openPanel = async (kind) => {
     panel.value = { kind, title: '消息通知', loading: false }
     return
   }
+  // 训练计划改由 /pages/training-plan 独立页管理（onMenuClick 里拦走），这里只留帮助
   const content = {
-    plan: {
-      title: '训练计划',
-      text: `当前目标是每周训练 ${weeklyGoal.value} 次，本周已完成 ${completedWeeklyTrainings.value} 次。调整目标后会同步保存到云端。`,
-      ctaLabel: '调整目标',
-      action: 'goal'
-    },
     help: {
       title: '帮助与反馈',
       text: '遇到课程或训练记录问题，请联系场馆工作人员，并提供发生问题的日期和课程名称。'
     }
   }[kind]
+  if (!content) {
+    panel.value = null
+    return
+  }
   panel.value = { kind, ...content, ctaLabel: content.ctaLabel || '', action: content.action || '' }
 }
 
@@ -418,9 +451,7 @@ const openFavorite = (course) => {
 const onPanelAction = async (action) => {
   closePanel()
   await nextTick()
-  if (action === 'goal') {
-    onGoalClick()
-  } else if (action === 'records') {
+  if (action === 'records') {
     uni.switchTab({ url: '/pages/records/records' })
   } else if (action === 'courses') {
     uni.switchTab({ url: '/pages/courses/courses' })
@@ -428,6 +459,14 @@ const onPanelAction = async (action) => {
 }
 
 const saveBodyData = async () => {
+  const rawHeight = String(bodyForm.value.height ?? '').trim()
+  if (rawHeight) {
+    const height = Number(rawHeight)
+    if (!Number.isFinite(height) || height < 80 || height > 250) {
+      uni.showToast({ title: '请输入 80 到 250 cm 的身高', icon: 'none' })
+      return
+    }
+  }
   const weight = Number(bodyForm.value.weight)
   if (!Number.isFinite(weight) || weight < 20 || weight > 300) {
     uni.showToast({ title: '请输入 20 到 300 kg 的体重', icon: 'none' })
@@ -435,10 +474,11 @@ const saveBodyData = async () => {
   }
   try {
     await userApi.saveBodyMetric(bodyForm.value)
-    bodyForm.value = { weight: '', bodyFat: '', waist: '' }
+    bodyForm.value = { height: rawHeight, weight: '', bodyFat: '', waist: '' }
+    resetThrottle()
     await loadBodyMetrics()
     await loadProfileState()
-    uni.showToast({ title: '身体数据已保存', icon: 'none' })
+    uni.showToast({ title: '身高与体重已保存', icon: 'none' })
   } catch (e) {
     console.error('[sport-user] saveBodyMetric failed', e)
     uni.showToast({ title: e.errMsg || '身体数据保存失败', icon: 'none' })
@@ -468,7 +508,19 @@ const markAllRead = async () => {
   }
 }
 
+const openTrainingPlan = () => {
+  if (!isLoggedIn.value) {
+    uni.navigateTo({ url: '/uni_modules/uni-id-pages/pages/login/login-withoutpwd' })
+    return
+  }
+  uni.navigateTo({ url: '/pages/training-plan/training-plan' })
+}
+
 const onMenuClick = (item) => {
+  if (item.key === 'plan') {
+    openTrainingPlan()
+    return
+  }
   openPanel(item.key)
 }
 
@@ -845,5 +897,65 @@ const onLogout = () => {
   color: #54627d;
   font-size: 24rpx;
   line-height: 1.7;
+}
+
+/* 个人信息身高/体重/BMI 条 */
+.body-strip {
+  margin-top: 28rpx;
+  padding: 20rpx 24rpx;
+  border-radius: var(--radius);
+  background: rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.body-strip-item {
+  flex: 1;
+  text-align: center;
+}
+.body-strip-sep {
+  width: 2rpx;
+  height: 44rpx;
+  background: rgba(255, 255, 255, 0.22);
+}
+.body-strip-label {
+  display: block;
+  font-size: 20rpx;
+  color: rgba(255, 255, 255, 0.78);
+}
+.body-strip-val {
+  display: block;
+  margin-top: 6rpx;
+  font-size: 26rpx;
+  font-weight: 700;
+  color: #ffffff;
+}
+.goal-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12rpx;
+}
+.goal-badge {
+  font-size: 20rpx;
+  font-weight: 700;
+  color: #059669;
+  background: #ecfdf5;
+  padding: 4rpx 14rpx;
+  border-radius: 999rpx;
+}
+.profile-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10rpx;
+  margin-top: 14rpx;
+}
+.profile-badge-chip {
+  font-size: 20rpx;
+  font-weight: 600;
+  color: var(--blue);
+  background: var(--blue-soft);
+  padding: 4rpx 12rpx;
+  border-radius: 999rpx;
 }
 </style>
