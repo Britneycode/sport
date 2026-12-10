@@ -109,7 +109,7 @@ assert(
 // 有视频的动作要有「可播放」蓝色图标提示（开始训练后才亮起），
 // 未开始训练时要置灰 —— 两种状态都得有，不然用户不知道能不能点。
 assert(
-  /phase\.video && trainingActive[\s\S]{0,120}play-blue\.png/.test(detail),
+  /phase\.video && trainingActive[\s\S]{0,120}(play-blue\.png|<sport-icon[^>]*name="play"|name="play")/.test(detail),
   '有视频且已开始训练时没有蓝色可播放图标',
 );
 assert(
@@ -121,8 +121,8 @@ assert(
   '未开始训练时点了视频没有给出「请先开始训练」提示',
 );
 assert(
-  /\.lesson-row\.locked \.icon-play-small[\s\S]{0,60}opacity/.test(detail),
-  '未开始训练时视频图标没有置灰',
+  /v-else-if="phase\.video"[\s\S]{0,80}name="play"[\s\S]{0,80}color="#71717a"/.test(detail),
+  '未开始训练时视频图标没有使用弱化色',
 );
 
 if (errors.length) {

@@ -9,7 +9,7 @@
           <view class="subtitle">每一次坚持，都值得被记录</view>
         </view>
         <view class="icon-action" @click="scrollToCalendar">
-          <image class="icon" src="/static/icons/calendar-ink.png" />
+          <sport-icon name="calendar" :size="34" color="#18181b" />
         </view>
       </view>
     </view>
@@ -84,7 +84,7 @@
             @click="onSelectDay(n)"
           >
             <text class="date-num">{{ n }}</text>
-            <view v-if="calendar.doneDates.includes(n)" class="check-mark">✓</view>
+            <view v-if="calendar.doneDates.includes(n)" class="check-mark"><sport-icon name="check" :size="20" color="#ffffff" /></view>
           </view>
         </view>
         <view v-if="selectedDayHint" class="calendar-hint">{{ selectedDayHint }}</view>
@@ -95,7 +95,7 @@
         <view class="title-lg">最近训练</view>
         <view class="text-action" @click="toggleShowAll">
           {{ showAll ? '收起' : '查看全部' }}
-          <image v-if="!showAll" class="icon" src="/static/icons/chevron-blue.png" />
+          <sport-icon name="chevron-right" :size="28" color="#0f766e" />
         </view>
       </view>
       <view v-if="records.length" class="timeline">
@@ -117,7 +117,7 @@
             <view class="title-md">{{ item.name }}</view>
             <view class="meta">{{ item.desc }}</view>
           </view>
-          <view class="record-check"><image class="icon" src="/static/icons/check-green.png" /></view>
+          <view class="record-check"><sport-icon name="check" :size="28" color="#0f766e" /></view>
         </view>
       </view>
       <view v-else class="empty-copy">还没有完成的训练记录，去课程详情开始一节训练吧。</view>
@@ -132,14 +132,23 @@
         :class="{ checked: calendar.checked, pending: checkinPending }"
         @click="toggleCheckin"
       >
-        <image class="icon" src="/static/icons/check-white.png" />
+        <sport-icon name="check" :size="30" color="#ffffff" />
         {{ calendar.checked ? '今日已打卡' : '完成今日打卡' }}
       </view>
     </view>
   </view>
+  <undo-snackbar
+    :visible="undoVisible"
+    :message="undoMessage"
+    :tick-key="undoTick"
+    :lifted="true"
+    @undo="handleUndoCheckin"
+  />
 </template>
 
 <script setup>
+import UndoSnackbar from '@/components/undo-snackbar.vue'
+import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
@@ -180,8 +189,7 @@ const EMPTY_STATS = {
   recentTotal: 0
 }
 // 统计走 usePageStats：首帧读缓存占位、onShow 节流拉取、成功写缓存
-// records 列表不属于 stats，但缓存里带一份 recent（前 5 条）占位
-const { stats, loadStats } = usePageStats('records', EMPTY_STATS, async () => {
+const { stats, loadStats: loadRecords } = usePageStats('records', EMPTY_STATS, async () => {
   const limit = showAll.value ? 50 : 5
   const data = await userApi.getRecords(limit)
   calendar.value = {
@@ -228,11 +236,10 @@ const { stats, loadStats } = usePageStats('records', EMPTY_STATS, async () => {
     }
   }
 }, {
-  onError: (e) => {
-    uni.showToast({ title: e.errMsg || '训练记录加载失败', icon: 'none' })
+  onError: () => {
+    uni.showToast({ title: '训练记录加载失败', icon: 'none' })
   }
 })
-// records 列表的首帧也从缓存拿（缓存里有 recent 字段）
 const cached = readStatsCache('records', store.userInfo?._id) || {}
 const records = ref(cached.recent || [])
 const coverUrlMap = ref({})
@@ -258,8 +265,6 @@ const formatNumber = (value) => Number(value || 0).toLocaleString('zh-CN')
 const recordImageUrl = (item) => pickMediaUrl(item && item.image, coverUrlMap.value) || PLACEHOLDER_COVER
 
 
-
-// 60 秒内重复切回不重复打云函数（配额保护）；「查看全部」等主动操作不走节流
 onShow(() => { throttledFetch('records', loadRecords) })
 
 const onSelectDay = (day) => {
@@ -269,14 +274,13 @@ const onSelectDay = (day) => {
 const calendarAnchor = ref('')
 const scrollToCalendar = () => {
   selectedDay.value = calendar.value.today
-  // 先清空再赋值：重复点击时 scroll-into-view 才会重新触发滚动
   calendarAnchor.value = ''
   nextTick(() => { calendarAnchor.value = 'calendar-card' })
 }
 
 const toggleShowAll = async () => {
   showAll.value = !showAll.value
-  await loadStats()
+  await loadRecords()
 }
 
 const openCourse = (item) => {
@@ -288,26 +292,66 @@ const openTrainingPlan = () => {
   uni.navigateTo({ url: '/pages/training-plan/training-plan' })
 }
 
+const undoVisible = ref(false)
+const undoMessage = ref('')
+const undoTick = ref(0)
+let undoTimer = null
+let undoPrevChecked = null
+
+const showUndoBar = (msg, prevChecked) => {
+  if (undoTimer) clearTimeout(undoTimer)
+  undoPrevChecked = prevChecked
+  undoMessage.value = msg
+  undoTick.value += 1
+  undoVisible.value = true
+  undoTimer = setTimeout(() => {
+    undoVisible.value = false
+    undoPrevChecked = null
+  }, 5000)
+}
+
+const handleUndoCheckin = async () => {
+  if (undoPrevChecked === null) return
+  const target = undoPrevChecked
+  if (undoTimer) clearTimeout(undoTimer)
+  undoVisible.value = false
+  undoPrevChecked = null
+  calendar.value.checked = target
+  try {
+    await userApi.setCheckin(target)
+    resetThrottle()
+    await loadRecords()
+  } catch (e) {
+    console.error('[sport-user] undo setCheckin failed', e)
+    calendar.value.checked = !target
+    uni.showToast({ title: '撤销失败，请重试', icon: 'none' })
+  }
+}
+
 const toggleCheckin = async () => {
   if (checkinPending.value || !store.userInfo?._id) return
+  const prevChecked = !!calendar.value.checked
+  const nextChecked = !prevChecked
+  calendar.value.checked = nextChecked
   checkinPending.value = true
   try {
-    const res = await userApi.setCheckin(!calendar.value.checked)
+    const res = await userApi.setCheckin(nextChecked)
     resetThrottle()
-    await loadStats()
+    await loadRecords()
     if (res && Array.isArray(res.newlyAchieved) && res.newlyAchieved.length) {
       const names = res.newlyAchieved.map(item => `「${item.badgeTitle}」`).join('、')
       uni.showModal({
         title: '打卡触发训练成就',
-        content: `恭喜解锁 ${names} 成就徽章！可在「我的训练计划」查看详情。`,
+        content: `已解锁 ${names} 成就徽章，可在「我的训练计划」查看详情。`,
         showCancel: false
       })
     } else {
-      uni.showToast({ title: calendar.value.checked ? '今日已打卡' : '已取消打卡', icon: 'none' })
+      showUndoBar(nextChecked ? '今日已打卡' : '已取消今日打卡', prevChecked)
     }
   } catch (e) {
+    calendar.value.checked = prevChecked
     console.error('[sport-user] setCheckin failed', e)
-    uni.showToast({ title: e.errMsg || '打卡失败，请稍后重试', icon: 'none' })
+    uni.showToast({ title: '打卡失败，请稍后重试', icon: 'none' })
   } finally {
     checkinPending.value = false
   }
@@ -327,7 +371,6 @@ const toggleCheckin = async () => {
 }
 .bottom-placeholder { height: 220rpx; }
 
-/* 导航栏 */
 .nav-bar {
   background: var(--canvas);
   padding: 0 32rpx 24rpx;
@@ -364,7 +407,6 @@ const toggleCheckin = async () => {
   flex-shrink: 0;
 }
 
-/* 本月训练大卡片 */
 .record-hero {
   min-height: 348rpx;
   display: flex;
@@ -373,7 +415,7 @@ const toggleCheckin = async () => {
   padding: 48rpx;
   border-radius: var(--radius);
   color: white;
-  background: linear-gradient(120deg, var(--blue-dark), var(--blue));
+  background: var(--accent);
   position: relative;
   overflow: hidden;
   margin-top: 24rpx;
@@ -398,7 +440,6 @@ const toggleCheckin = async () => {
   color: #bfcef8;
 }
 
-/* 圆环进度 */
 .ring {
   width: 200rpx;
   height: 200rpx;
@@ -433,7 +474,6 @@ const toggleCheckin = async () => {
   margin-top: 4rpx;
 }
 
-/* 三列核心统计 */
 .stats-three {
   display: flex;
   background: var(--surface);
@@ -461,7 +501,6 @@ const toggleCheckin = async () => {
   margin-top: 8rpx;
 }
 
-/* Section title */
 .section-title {
   display: flex;
   align-items: center;
@@ -482,7 +521,6 @@ const toggleCheckin = async () => {
   gap: 4rpx;
 }
 
-/* 日历 */
 .calendar-card {
   background: var(--surface);
   border: 2rpx solid var(--line);
@@ -550,7 +588,6 @@ const toggleCheckin = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 0 3rpx var(--surface);
 }
 .calendar-hint {
   margin-top: 20rpx;
@@ -561,7 +598,6 @@ const toggleCheckin = async () => {
   color: var(--muted);
 }
 
-/* 时间线 */
 .timeline {
   display: flex;
   flex-direction: column;
@@ -605,7 +641,6 @@ const toggleCheckin = async () => {
   flex-shrink: 0;
 }
 
-/* 底部固定打卡操作条 */
 .checkin-bar {
   position: fixed;
   left: 0;
@@ -614,7 +649,6 @@ const toggleCheckin = async () => {
   z-index: 20;
   padding: 16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom));
   background: rgba(246, 248, 252, 0.96);
-  backdrop-filter: blur(20rpx);
 }
 .checkin-button {
   display: flex;
@@ -627,11 +661,9 @@ const toggleCheckin = async () => {
   border-radius: var(--radius);
   font-size: 28rpx;
   font-weight: 700;
-  box-shadow: 0 16rpx 44rpx rgba(255, 122, 26, 0.25);
 }
 .checkin-button.checked {
   background: var(--success);
-  box-shadow: 0 16rpx 44rpx rgba(33, 183, 122, 0.25);
 }
 .checkin-button.pending {
   opacity: 0.7;

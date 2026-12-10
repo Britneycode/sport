@@ -152,11 +152,11 @@
 		"navigationBarTextStyle": "black",
 		"navigationBarTitleText": "跃动",
 		"navigationBarBackgroundColor": "#FFFFFF",
-		"backgroundColor": "#F6F8FC"
+		"backgroundColor": "#F7F8FA"
 	},
 	"tabBar": {
-		"color": "#71809D",
-		"selectedColor": "#2161F5",
+		"color": "#71717A",
+		"selectedColor": "#0F766E",
 		"backgroundColor": "#FFFFFF",
 		"borderStyle": "white",
 		"list": [

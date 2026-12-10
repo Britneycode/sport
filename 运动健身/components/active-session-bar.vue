@@ -1,16 +1,19 @@
 <template>
   <view v-if="session && session.courseId" class="active-bar" @click="onResume">
-    <view class="pulse-dot"></view>
     <view class="active-copy">
-      <text class="active-title">训练进行中 · {{ session.courseTitle || '运动课程' }}</text>
-      <text class="active-sub">已进行 {{ elapsedMin }} 分钟，点击继续或结束保存</text>
+      <text class="active-title">{{ session.courseTitle || '运动课程' }}</text>
+      <text class="active-sub tabular">已进行 {{ elapsedMin }} 分钟 · 点击继续跟练</text>
     </view>
-    <text class="active-cta">继续 →</text>
+    <view class="active-cta">
+      <sport-icon name="play" :size="26" color="#091312" />
+      <text class="active-cta-text">继续</text>
+    </view>
   </view>
 </template>
 
 <script setup>
 import { computed, ref, onMounted, onUnmounted } from 'vue'
+import SportIcon from '@/components/sport-icon.vue'
 
 const props = defineProps({
   session: { type: Object, default: null }
@@ -45,20 +48,14 @@ const onResume = () => {
 .active-bar {
   display: flex;
   align-items: center;
-  gap: 16rpx;
-  padding: 20rpx 24rpx;
+  justify-content: space-between;
+  gap: 20rpx;
+  padding: 16rpx 16rpx 16rpx 28rpx;
   margin-bottom: 24rpx;
   border-radius: 24rpx;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
-  color: #ffffff;
-  box-shadow: 0 12rpx 28rpx rgba(37, 99, 235, 0.25);
-}
-.pulse-dot {
-  width: 16rpx;
-  height: 16rpx;
-  border-radius: 50%;
-  background: #4ade80;
-  flex-shrink: 0;
+  background: var(--dark-canvas);
+  border: 1px solid var(--dark-line);
+  color: var(--dark-ink);
 }
 .active-copy {
   flex: 1;
@@ -68,22 +65,30 @@ const onResume = () => {
   gap: 4rpx;
 }
 .active-title {
-  font-size: 26rpx;
-  font-weight: 700;
+  font-size: 28rpx;
+  font-weight: 600;
+  color: var(--dark-ink);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 .active-sub {
-  font-size: 22rpx;
-  opacity: 0.85;
+  font-size: 24rpx;
+  color: var(--dark-muted);
 }
 .active-cta {
-  font-size: 24rpx;
-  font-weight: 700;
-  padding: 10rpx 20rpx;
-  border-radius: 999rpx;
-  background: rgba(255, 255, 255, 0.2);
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  min-height: 72rpx;
+  padding: 0 24rpx;
+  border-radius: 12rpx;
+  background: var(--dark-accent);
   flex-shrink: 0;
+}
+.active-cta-text {
+  font-size: 26rpx;
+  font-weight: 600;
+  color: #091312;
 }
 </style>

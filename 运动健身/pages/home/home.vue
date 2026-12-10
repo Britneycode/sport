@@ -10,7 +10,7 @@
           <view class="subtitle">今天也要保持热爱，动起来吧</view>
         </view>
         <view class="icon-action notification" @click="onNotification">
-          <image class="icon" src="/static/icons/bell-ink.png" />
+          <sport-icon name="bell" :size="36" color="#18181b" />
           <view v-if="stats.unreadCount" class="dot"></view>
         </view>
       </view>
@@ -28,12 +28,12 @@
           <view class="hero-kicker">今日训练 · 第 {{ todayPlanDay }} 天</view>
           <view class="hero-title">{{ featuredCourse?.title || '课程加载中' }}</view>
           <view class="hero-meta">
-            <view class="meta-item"><image class="icon" src="/static/icons/clock-white.png" /> {{ featuredCourse?.duration || 0 }} 分钟</view>
+            <view class="meta-item"><sport-icon name="clock" :size="28" color="#ffffff" /> {{ featuredCourse?.duration || 0 }} 分钟</view>
             <view class="meta-sep"></view>
-            <view class="meta-item"><image class="icon" src="/static/icons/fire-white.png" /> 约 {{ featuredCourse?.calories || 0 }} 千卡</view>
+            <view class="meta-item"><sport-icon name="flame" :size="28" color="#ffffff" /> 约 {{ featuredCourse?.calories || 0 }} 千卡</view>
           </view>
           <view class="btn-primary btn-orange hero-btn">
-            <image class="icon" src="/static/icons/play-white.png" /> 开始训练
+            <sport-icon name="play" :size="28" color="#ffffff" /> 开始训练
           </view>
           <view class="hero-plan" @click.stop="openTrainingPlan">
             <view class="hero-plan-head">
@@ -56,7 +56,7 @@
       <!-- 指标数据 -->
       <view class="metrics-grid">
         <view class="metric-card">
-          <view class="metric-icon blue"><image class="icon" src="/static/icons/clock-blue.png" /></view>
+          <view class="metric-icon blue"><sport-icon name="clock" :size="32" color="#0f766e" /></view>
           <view class="metric-body">
             <view class="metric-value">{{ stats.todayMinutes }}<text>分钟</text></view>
             <view class="meta">今日训练</view>
@@ -64,7 +64,7 @@
           <view v-if="stats.todayTrend !== '—'" class="trend">{{ stats.todayTrend }}</view>
         </view>
         <view class="metric-card">
-          <view class="metric-icon orange"><image class="icon" src="/static/icons/fire-orange.png" /></view>
+          <view class="metric-icon orange"><sport-icon name="flame" :size="32" color="#0f766e" /></view>
           <view class="metric-body">
             <view class="metric-value">{{ stats.todayCalories }}<text>千卡</text></view>
             <view class="meta">今日消耗</view>
@@ -72,7 +72,7 @@
           <view v-if="stats.calorieTrend !== '—'" class="trend">{{ stats.calorieTrend }}</view>
         </view>
         <view class="metric-card wide-metric">
-          <view class="metric-icon light"><image class="icon" src="/static/icons/bolt-green.png" /></view>
+          <view class="metric-icon light"><sport-icon name="zap" :size="32" color="#0f766e" /></view>
           <view class="metric-body">
             <view class="metric-value">{{ stats.continuousDays }}<text>天</text></view>
             <view class="meta">连续打卡</view>
@@ -87,7 +87,7 @@
       <view class="section">
         <view class="section-title">
           <view class="title-lg">为你推荐</view>
-          <view class="text-action" @click="openCourses">查看全部 <image class="icon" src="/static/icons/chevron-blue.png" /></view>
+          <view class="text-action" @click="openCourses">查看全部 <sport-icon name="chevron-right" :size="28" color="#0f766e" /></view>
         </view>
         <view v-if="recommendError" class="course-empty">课程加载失败，请稍后重试</view>
         <view v-else class="course-grid">
@@ -95,7 +95,7 @@
             <view class="course-image">
               <image :src="courseImageUrl(item)" mode="aspectFill" lazy-load @error="item.image = PLACEHOLDER_COVER" />
               <view v-if="item.badge" class="image-tag">{{ item.badge }}</view>
-              <view class="play-orb"><image class="icon" src="/static/icons/play-white.png" /></view>
+              <view class="play-orb"><sport-icon name="play" :size="28" color="#ffffff" /></view>
             </view>
             <view class="course-copy">
               <view class="title-md">{{ item.title }}</view>
@@ -109,7 +109,7 @@
       <view class="section">
         <view class="section-title">
           <view class="title-lg">本周活跃</view>
-          <view class="text-action" @click="openRecords">详情 <image class="icon" src="/static/icons/chevron-blue.png" /></view>
+          <view class="text-action" @click="openRecords">详情 <sport-icon name="chevron-right" :size="28" color="#0f766e" /></view>
         </view>
         <view class="chart-card card">
           <view class="chart-head">
@@ -135,6 +135,7 @@
 </template>
 
 <script setup>
+import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
@@ -178,9 +179,9 @@ const { stats, loadStats } = usePageStats('home', EMPTY_STATS, async () => {
   const data = await userApi.getHome()
   return { stats: data }
 }, {
-  onError: (e) => {
+  onError: () => {
     offline.value = true
-    uni.showToast({ title: e.errMsg || '首页数据加载失败', icon: 'none' })
+    uni.showToast({ title: '首页数据加载失败', icon: 'none' })
   }
 })
 
@@ -211,6 +212,7 @@ const loadRecommend = async () => {
     offline.value = true
   }
 }
+
 
 onMounted(() => {
   uni.getWindowInfo({
@@ -249,7 +251,7 @@ const primaryPlan = computed(() => stats.value.planSummary?.primaryPlan || null)
 const heroPlanLabel = computed(() => {
   const achieved = stats.value.planSummary?.achievedCount || 0
   const base = primaryPlan.value ? `训练计划 · ${primaryPlan.value.title}` : '本周计划'
-  return achieved ? `${base}（★${achieved}成就）` : base
+  return achieved ? `${base}（已达成 ${achieved} 项成就）` : base
 })
 const heroPlanMetric = computed(() => {
   if (primaryPlan.value) {
@@ -302,7 +304,7 @@ const onNotification = async () => {
     await loadStats()
   } catch (e) {
     console.error('[sport-user] readLatestMessage failed', e)
-    uni.showToast({ title: e.errMsg || '消息加载失败', icon: 'none' })
+    uni.showToast({ title: '消息加载失败', icon: 'none' })
   }
 }
 </script>
@@ -376,7 +378,6 @@ const onNotification = async () => {
   background: var(--orange);
   top: 22rpx;
   right: 22rpx;
-  box-shadow: 0 0 0 4rpx white;
 }
 
 /* === 离线提示横幅 === */
@@ -407,7 +408,6 @@ const onNotification = async () => {
   border-radius: 24rpx;
   color: white;
   margin-top: 24rpx;
-  box-shadow: 0 16rpx 64rpx rgba(28, 53, 105, 0.12);
 }
 .hero-bg {
   width: 100%;
@@ -416,7 +416,7 @@ const onNotification = async () => {
 .hero-overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(8, 23, 58, 0.18), rgba(8, 23, 58, 0.92));
+  background: rgba(17, 19, 21, 0.56);
 }
 .hero-content {
   position: absolute;
@@ -596,7 +596,7 @@ const onNotification = async () => {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 40%, rgba(5, 17, 42, 0.35));
+  background: rgba(17, 19, 21, 0.56);
 }
 .image-tag {
   position: absolute;
