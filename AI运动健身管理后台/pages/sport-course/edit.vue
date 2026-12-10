@@ -2,17 +2,22 @@
   <view class="uni-container">
     <course-form ref="formRef" mode="edit" :show-stats="true" draft-key="sport-course:draft:edit" />
     <view class="uni-button-group">
-      <button type="primary" class="uni-button" :disabled="submitting" @click="submit">{{ submitting ? '保存中...' : '保存' }}</button>
-      <button class="uni-button" :disabled="submitting" @click="goBack">返回</button>
+      <button type="primary" class="uni-button" :disabled="submitting" @click="submit">
+        {{ submitting ? '保存中...' : '保存修改' }}<text class="kbd-hint kbd-hint-inverse">⌘S</text>
+      </button>
+      <button type="default" class="uni-button" :disabled="submitting" @click="goBack">
+        返回<text class="kbd-hint">Esc</text>
+      </button>
     </view>
   </view>
 </template>
 
 <script setup>
   import { getCurrentInstance, nextTick, ref } from 'vue';
-  import { onLoad } from '@dcloudio/uni-app';
+  import { onLoad, onUnload } from '@dcloudio/uni-app';
   import CourseForm from './course-form.vue';
   import { COURSE_DETAIL_FIELDS } from '@/js_sdk/validator/sport-course.js';
+  import { bindAdminKeys } from '@/js_sdk/uni-admin/keyboard.js';
 
   const db = uniCloud.database();
   const dbCollectionName = 'sport-course';
@@ -49,14 +54,17 @@
         }
         nextTick(() => formRef.value && formRef.value.setFormData(data));
       })
-      .catch((err) => uni.showModal({ content: err.message || '请求服务失败', showCancel: false }))
+      .catch((err) => {
+        console.error('[sport-course/edit] getDetail failed', err);
+        uni.showModal({ content: '课程详情加载失败，请重试', showCancel: false });
+      })
       .finally(() => uni.hideLoading());
   };
 
   const submit = async () => {
     if (submitting.value || !formRef.value) return;
     if (!formDataId.value) {
-      showTip('缺少课程 ID，请从列表重新进入');
+      showTip('缺少课程编号，请从列表重新进入');
       return;
     }
     const payload = await formRef.value.getPayload();
@@ -70,20 +78,30 @@
       notifyRefresh();
       setTimeout(goBack, 500);
     } catch (err) {
-      uni.showModal({ content: err.message || '请求服务失败', showCancel: false });
+      console.error('[sport-course/edit] submit failed', err);
+      uni.showModal({ content: '保存失败，请稍后重试', showCancel: false });
     } finally {
       uni.hideLoading();
       submitting.value = false;
     }
   };
 
+  const unbindKeys = bindAdminKeys({
+    onSave: () => submit(),
+    onEscape: () => goBack(),
+  });
+
   onLoad((e) => {
     if (e && e.id) {
       formDataId.value = e.id;
       getDetail(e.id);
     } else {
-      showTip('缺少课程 ID，请从列表重新进入');
+      showTip('缺少课程编号，请从列表重新进入');
     }
+  });
+
+  onUnload(() => {
+    unbindKeys();
   });
 </script>
 

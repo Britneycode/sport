@@ -2,17 +2,22 @@
   <view class="uni-container">
     <course-form ref="formRef" mode="add" draft-key="sport-course:draft:add" />
     <view class="uni-button-group">
-      <button type="primary" class="uni-button" :disabled="submitting" @click="submit">{{ submitting ? '提交中...' : '提交' }}</button>
-      <button class="uni-button" :disabled="submitting" @click="goBack">返回</button>
+      <button type="primary" class="uni-button" :disabled="submitting" @click="submit">
+        {{ submitting ? '提交中...' : '发布课程' }}<text class="kbd-hint kbd-hint-inverse">⌘S</text>
+      </button>
+      <button type="default" class="uni-button" :disabled="submitting" @click="goBack">
+        返回<text class="kbd-hint">Esc</text>
+      </button>
     </view>
   </view>
 </template>
 
 <script setup>
   import { getCurrentInstance, nextTick, ref } from 'vue';
-  import { onLoad } from '@dcloudio/uni-app';
+  import { onLoad, onUnload } from '@dcloudio/uni-app';
   import CourseForm from './course-form.vue';
   import { COURSE_DETAIL_FIELDS } from '@/js_sdk/validator/sport-course.js';
+  import { bindAdminKeys } from '@/js_sdk/uni-admin/keyboard.js';
 
   const db = uniCloud.database();
   const dbCollectionName = 'sport-course';
@@ -48,7 +53,10 @@
         }
         nextTick(() => formRef.value && formRef.value.setFormData(data, { copy: true }));
       })
-      .catch((err) => uni.showModal({ content: err.message || '请求服务失败', showCancel: false }))
+      .catch((err) => {
+        console.error('[sport-course/add] loadCopySource failed', err);
+        uni.showModal({ content: '课程数据加载失败，请重试', showCancel: false });
+      })
       .finally(() => uni.hideLoading());
   };
 
@@ -66,15 +74,25 @@
       notifyRefresh();
       setTimeout(goBack, 500);
     } catch (err) {
-      uni.showModal({ content: err.message || '请求服务失败', showCancel: false });
+      console.error('[sport-course/add] submit failed', err);
+      uni.showModal({ content: '发布失败，请稍后重试', showCancel: false });
     } finally {
       uni.hideLoading();
       submitting.value = false;
     }
   };
 
+  const unbindKeys = bindAdminKeys({
+    onSave: () => submit(),
+    onEscape: () => goBack(),
+  });
+
   onLoad((e) => {
     if (e && e.copyId) loadCopySource(e.copyId);
+  });
+
+  onUnload(() => {
+    unbindKeys();
   });
 </script>
 
