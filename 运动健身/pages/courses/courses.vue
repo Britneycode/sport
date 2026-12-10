@@ -12,7 +12,7 @@
     <scroll-view scroll-y class="page-scroll">
       <!-- 搜索框 -->
       <view class="search-box">
-        <image class="icon" src="/static/icons/search-muted.png" />
+        <sport-icon name="search" :size="32" color="#71717a" />
         <input v-model="keyword" class="search-input" placeholder="搜索课程、教练或训练目标" placeholder-class="search-placeholder" />
       </view>
 
@@ -35,7 +35,7 @@
         </view>
         <view class="sort-action" @click="toggleSort">
           {{ sortLabel }}
-          <image class="icon" src="/static/icons/chevron-muted.png" />
+          <sport-icon name="chevron-right" :size="28" color="#71717a" />
         </view>
       </view>
 
@@ -50,7 +50,7 @@
           <view class="course-image">
             <image :src="course.image" mode="aspectFill" lazy-load @error="course.image = PLACEHOLDER_COVER" />
             <view v-if="course.category" class="image-tag">{{ course.category }}</view>
-            <view class="play-orb"><image class="icon" src="/static/icons/play-white.png" /></view>
+            <view class="play-orb"><sport-icon name="play" :size="28" color="#ffffff" /></view>
           </view>
           <view class="course-copy">
             <view class="title-md">{{ course.title }}</view>
@@ -68,6 +68,7 @@
 </template>
 
 <script setup>
+import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 
@@ -276,7 +277,7 @@ const openDetail = (course) => {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, transparent 40%, rgba(5, 17, 42, 0.35));
+  background: rgba(17, 19, 21, 0.56);
 }
 .library-item .course-copy {
   padding: 24rpx;
