@@ -151,7 +151,8 @@ import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { readStatsCache, writeStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
+import { readStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
+import { usePageStats } from '@/common/use-page-stats.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 
 const PLACEHOLDER_COVER = '/static/images/cover-placeholder.png'
@@ -186,8 +187,59 @@ const EMPTY_STATS = {
   planSummary: null,
   recentTotal: 0
 }
+// 统计走 usePageStats：首帧读缓存占位、onShow 节流拉取、成功写缓存
+const { stats, loadStats: loadRecords } = usePageStats('records', EMPTY_STATS, async () => {
+  const limit = showAll.value ? 50 : 5
+  const data = await userApi.getRecords(limit)
+  calendar.value = {
+    year: data.year,
+    month: data.month,
+    today: data.today,
+    daysInMonth: data.daysInMonth,
+    leadingBlanks: data.leadingBlanks,
+    doneDates: data.doneDates || [],
+    checked: !!data.checked
+  }
+  records.value = data.recent || []
+  coverUrlMap.value = await resolveCloudUrls(
+    records.value.map((item) => item.image),
+    coverUrlMap.value
+  )
+  return {
+    stats: {
+      monthCount: data.monthCount,
+      monthMinutes: data.monthMinutes,
+      monthCalories: data.monthCalories,
+      monthComparison: data.monthComparison,
+      monthGoalPercent: data.monthGoalPercent,
+      monthGoal: data.monthGoal,
+      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
+      longestStreak: data.longestStreak,
+      weeklyCompleted: data.weeklyCompleted,
+      planSummary: data.planSummary || null,
+      recentTotal: data.recentTotal ?? (data.recent || []).length
+    },
+    cacheStats: {
+      monthCount: data.monthCount,
+      monthMinutes: data.monthMinutes,
+      monthCalories: data.monthCalories,
+      monthComparison: data.monthComparison,
+      monthGoalPercent: data.monthGoalPercent,
+      monthGoal: data.monthGoal,
+      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
+      longestStreak: data.longestStreak,
+      weeklyCompleted: data.weeklyCompleted,
+      planSummary: data.planSummary || null,
+      recentTotal: data.recentTotal ?? (data.recent || []).length,
+      recent: (data.recent || []).slice(0, 5)
+    }
+  }
+}, {
+  onError: () => {
+    uni.showToast({ title: '训练记录加载失败', icon: 'none' })
+  }
+})
 const cached = readStatsCache('records', store.userInfo?._id) || {}
-const stats = ref({ ...EMPTY_STATS, ...cached })
 const records = ref(cached.recent || [])
 const coverUrlMap = ref({})
 const checkinPending = ref(false)
@@ -211,49 +263,6 @@ const formatNumber = (value) => Number(value || 0).toLocaleString('zh-CN')
 
 const recordImageUrl = (item) => pickMediaUrl(item && item.image, coverUrlMap.value) || PLACEHOLDER_COVER
 
-const loadRecords = async () => {
-  const uid = store.userInfo?._id
-  if (!uid) {
-    stats.value = { ...EMPTY_STATS }
-    records.value = []
-    return
-  }
-  try {
-    const limit = showAll.value ? 50 : 5
-    const data = await userApi.getRecords(limit)
-    calendar.value = {
-      year: data.year,
-      month: data.month,
-      today: data.today,
-      daysInMonth: data.daysInMonth,
-      leadingBlanks: data.leadingBlanks,
-      doneDates: data.doneDates || [],
-      checked: !!data.checked
-    }
-    stats.value = {
-      monthCount: data.monthCount,
-      monthMinutes: data.monthMinutes,
-      monthCalories: data.monthCalories,
-      monthComparison: data.monthComparison,
-      monthGoalPercent: data.monthGoalPercent,
-      monthGoal: data.monthGoal,
-      continuousDays: data.continuousDays ?? data.longestStreak ?? 0,
-      longestStreak: data.longestStreak,
-      weeklyCompleted: data.weeklyCompleted,
-      planSummary: data.planSummary || null,
-      recentTotal: data.recentTotal ?? (data.recent || []).length
-    }
-    records.value = data.recent || []
-    coverUrlMap.value = await resolveCloudUrls(
-      records.value.map((item) => item.image),
-      coverUrlMap.value
-    )
-    writeStatsCache('records', uid, { ...stats.value, recent: records.value.slice(0, 5) })
-  } catch (e) {
-    console.error('[sport-user] getRecords failed', e)
-    uni.showToast({ title: '训练记录加载失败', icon: 'none' })
-  }
-}
 
 onShow(() => { throttledFetch('records', loadRecords) })
 
@@ -329,7 +338,11 @@ const toggleCheckin = async () => {
     await loadRecords()
     if (res && Array.isArray(res.newlyAchieved) && res.newlyAchieved.length) {
       const names = res.newlyAchieved.map(item => `「${item.badgeTitle}」`).join('、')
-      showUndoBar(`已打卡并达成 ${names}`, prevChecked)
+      uni.showModal({
+        title: '打卡触发训练成就',
+        content: `已解锁 ${names} 成就徽章，可在「我的训练计划」查看详情。`,
+        showCancel: false
+      })
     } else {
       showUndoBar(nextChecked ? '今日已打卡' : '已取消今日打卡', prevChecked)
     }

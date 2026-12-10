@@ -139,7 +139,8 @@ import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
-import { readStatsCache, writeStatsCache, throttledFetch } from '@/common/stats-cache.js'
+import { throttledFetch } from '@/common/stats-cache.js'
+import { usePageStats } from '@/common/use-page-stats.js'
 import { resolveCloudUrls, pickMediaUrl } from '@/common/media.js'
 import ActiveSessionBar from '@/components/active-session-bar.vue'
 import AiPlanCard from '@/components/ai-plan-card.vue'
@@ -173,8 +174,16 @@ const EMPTY_STATS = {
   planSummary: null,
   activeSession: null
 }
-// 先用上次的结果占位，避免切回页面时先闪一排 0 再跳成真实数字
-const stats = ref({ ...EMPTY_STATS, ...(readStatsCache('home', store.userInfo?._id) || {}) })
+// 统计走 usePageStats：首帧读缓存占位、onShow 节流拉取、成功写缓存
+const { stats, loadStats } = usePageStats('home', EMPTY_STATS, async () => {
+  const data = await userApi.getHome()
+  return { stats: data }
+}, {
+  onError: () => {
+    offline.value = true
+    uni.showToast({ title: '首页数据加载失败', icon: 'none' })
+  }
+})
 
 const courseImageUrl = (item) => pickMediaUrl(item && item.image, coverUrlMap.value) || PLACEHOLDER_COVER
 
@@ -204,23 +213,6 @@ const loadRecommend = async () => {
   }
 }
 
-const loadStats = async () => {
-  const uid = store.userInfo?._id
-  if (!uid) {
-    stats.value = { ...EMPTY_STATS }
-    return
-  }
-  try {
-    const data = await userApi.getHome()
-    stats.value = { ...stats.value, ...data }
-    writeStatsCache('home', uid, stats.value)
-  } catch (e) {
-    console.error('[sport-user] getHome failed', e)
-    // stats 保留 stats-cache 的首帧占位，不清空 —— 云端挂了用户也能看到上次的数据
-    offline.value = true
-    uni.showToast({ title: '首页数据加载失败', icon: 'none' })
-  }
-}
 
 onMounted(() => {
   uni.getWindowInfo({

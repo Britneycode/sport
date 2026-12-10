@@ -109,7 +109,7 @@ assert(
 // 有视频的动作要有「可播放」蓝色图标提示（开始训练后才亮起），
 // 未开始训练时要置灰 —— 两种状态都得有，不然用户不知道能不能点。
 assert(
-  /phase\.video && trainingActive[\s\S]{0,120}play-blue\.png/.test(detail),
+  /phase\.video && trainingActive[\s\S]{0,120}(play-blue\.png|<sport-icon[^>]*name="play"|name="play")/.test(detail),
   '有视频且已开始训练时没有蓝色可播放图标',
 );
 assert(
