@@ -462,6 +462,12 @@ const flushPendingAction = async () => {
 }
 
 const scheduleUndoAction = async (msg, rollbackFn, commitFn) => {
+  // 先清掉上一轮倒计时：否则旧 timer 会在新 snackbar 显示期间提前 flush，
+  // 提前提交本轮删除、吞掉本轮撤销窗口（审查 P1-1）
+  if (undoTimer) {
+    clearTimeout(undoTimer)
+    undoTimer = null
+  }
   if (pendingCommit) await flushPendingAction()
   undoMessage.value = msg
   pendingRollback = rollbackFn
@@ -485,7 +491,12 @@ const handleUndoAction = () => {
   if (rollback) rollback()
 }
 
+const statusPending = new Set()
+
 const togglePlanStatus = async (plan) => {
+  // 乐观更新后双击会发出「暂停 + 恢复」两个相反请求，用 Set 挡住在途重复点击（审查 P2-1）
+  if (statusPending.has(plan.id)) return
+  statusPending.add(plan.id)
   const prevStatus = plan.status
   const nextStatus = prevStatus === 'paused' ? 'active' : 'paused'
   plan.status = nextStatus
@@ -503,6 +514,7 @@ const togglePlanStatus = async (plan) => {
           await loadPlans()
         } catch (err) {
           console.error('[sport-user] undo togglePlanStatus failed', err)
+          uni.showToast({ title: '撤销失败，请重试', icon: 'none' })
         }
       },
       null
@@ -511,6 +523,8 @@ const togglePlanStatus = async (plan) => {
     plan.status = prevStatus
     console.error('[sport-user] togglePlanStatus failed', e)
     uni.showToast({ title: '状态更新失败，请稍后重试', icon: 'none' })
+  } finally {
+    statusPending.delete(plan.id)
   }
 }
 

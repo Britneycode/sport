@@ -121,8 +121,8 @@ assert(
   '未开始训练时点了视频没有给出「请先开始训练」提示',
 );
 assert(
-  /\.lesson-row\.locked \.icon-play-small[\s\S]{0,60}opacity/.test(detail),
-  '未开始训练时视频图标没有置灰',
+  /v-else-if="phase\.video"[\s\S]{0,80}name="play"[\s\S]{0,80}color="#71717a"/.test(detail),
+  '未开始训练时视频图标没有使用弱化色',
 );
 
 if (errors.length) {

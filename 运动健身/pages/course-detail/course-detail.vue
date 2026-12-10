@@ -722,11 +722,6 @@ const goBack = () => {
   flex-shrink: 0;
 }
 .lesson-info { flex: 1; min-width: 0; }
-.icon-play-small {
-  width: 40rpx;
-  height: 40rpx;
-  flex-shrink: 0;
-}
 .empty-copy {
   padding: 40rpx 0;
   text-align: center;
@@ -783,10 +778,6 @@ const goBack = () => {
 /* 可播放的动作行：给一点可点提示 */
 .lesson-row.playable:active {
   background: var(--blue-soft);
-}
-/* 未开始训练时视频入口置灰，但仍然可点（点了给提示） */
-.lesson-row.locked .icon-play-small {
-  opacity: 0.45;
 }
 /* 看完的动作：整行点亮，右侧换成对勾 */
 .lesson-row.done .title-md {
@@ -881,6 +872,31 @@ const goBack = () => {
 .page.focus-dark .meta,
 .page.focus-dark .lesson-meta {
   color: var(--dark-muted);
+}
+/* 暗色态下原本用日间 token 的数字/正文会失去对比度，这里统一换回 dark token（审查 P1-2） */
+.page.focus-dark .stat-num,
+.page.focus-dark .lesson-index,
+.page.focus-dark .empty-copy {
+  color: var(--dark-ink);
+}
+.page.focus-dark .stat-label,
+.page.focus-dark .body-copy,
+.page.focus-dark .lesson-row {
+  color: var(--dark-muted);
+}
+.page.focus-dark .lesson-burn {
+  color: var(--dark-accent);
+}
+.page.focus-dark .detail-stats view {
+  border-right-color: var(--dark-line);
+}
+.page.focus-dark .lesson-row.active {
+  background: rgba(45, 212, 191, 0.12);
+  color: var(--dark-accent);
+}
+.page.focus-dark .detail-bottom {
+  background: var(--dark-surface);
+  border-top-color: var(--dark-line);
 }
 
 </style>

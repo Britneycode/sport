@@ -141,6 +141,7 @@
     :visible="undoVisible"
     :message="undoMessage"
     :tick-key="undoTick"
+    :lifted="true"
     @undo="handleUndoCheckin"
   />
 </template>
@@ -322,6 +323,7 @@ const handleUndoCheckin = async () => {
     await loadRecords()
   } catch (e) {
     console.error('[sport-user] undo setCheckin failed', e)
+    calendar.value.checked = !target
     uni.showToast({ title: '撤销失败，请重试', icon: 'none' })
   }
 }
