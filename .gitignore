@@ -1,5 +1,6 @@
-# Alma 工作快照（本机工具产物）
+# Alma 工作快照与线程工作记录（本机工具产物）
 .alma-snapshots
+.alma/
 
 # HBuilderX / uni-app 构建产物
 unpackage/
