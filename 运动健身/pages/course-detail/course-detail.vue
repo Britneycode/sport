@@ -1,5 +1,5 @@
 <template>
-  <view class="page">
+  <view class="page" :class="{ 'focus-dark': trainingActive }">
     <!-- Hero 大图区 -->
     <view class="detail-hero">
       <image class="hero-img" :src="heroImage" mode="aspectFill" @error="heroImage = PLACEHOLDER_COVER" />
@@ -7,9 +7,9 @@
 
       <!-- 顶部操作按钮 -->
       <view class="detail-actions" :style="{ top: headerTop + 'px' }">
-        <view class="glass-action" @click="goBack"><image class="icon" src="/static/icons/arrow-white.png" /></view>
+        <view class="glass-action" @click="goBack"><sport-icon name="arrow-left" :size="34" color="#ffffff" /></view>
         <view class="glass-action" :class="{ favorite: isFav }" @click="toggleFavorite">
-          <image class="icon" src="/static/icons/heart-white.png" />
+          <sport-icon name="heart" :size="34" color="#ffffff" />
         </view>
       </view>
 
@@ -25,22 +25,22 @@
       <!-- 统计数据 -->
       <view class="detail-stats card">
         <view>
-          <image class="icon blue-color" src="/static/icons/clock-blue.png" />
+          <sport-icon name="clock" :size="32" color="#0f766e" />
           <text class="stat-num">{{ course?.duration || 0 }}</text>
           <text class="stat-label">分钟</text>
         </view>
         <view>
-          <image class="icon blue-color" src="/static/icons/fire-blue.png" />
+          <sport-icon name="flame" :size="32" color="#0f766e" />
           <text class="stat-num">{{ course?.calories || 0 }}</text>
           <text class="stat-label">千卡</text>
         </view>
         <view>
-          <image class="icon blue-color" src="/static/icons/bolt-blue.png" />
+          <sport-icon name="zap" :size="32" color="#0f766e" />
           <text class="stat-num">{{ displayCategory }}</text>
           <text class="stat-label">类型</text>
         </view>
         <view>
-          <image class="icon blue-color" src="/static/icons/book-blue.png" />
+          <sport-icon name="book" :size="32" color="#0f766e" />
           <text class="stat-num">{{ course?.teacher || '待定' }}</text>
           <text class="stat-label">教练</text>
         </view>
@@ -77,9 +77,9 @@
                 <text v-if="lessonDone(idx) && lessonCaloriesMap[idx]" class="lesson-burn">· 已消耗 {{ lessonCaloriesMap[idx] }} 千卡</text>
               </view>
             </view>
-            <image v-if="lessonDone(idx)" class="icon-play-small" src="/static/icons/check-green.png" />
-            <image v-else-if="phase.video && trainingActive" class="icon-play-small" src="/static/icons/play-blue.png" />
-            <image v-else class="icon-play-small" src="/static/icons/play-small-muted.png" />
+            <sport-icon v-if="lessonDone(idx)" name="check" :size="28" color="#0f766e" />
+            <sport-icon v-else-if="phase.video && trainingActive" name="play" :size="28" color="#2dd4bf" />
+            <sport-icon v-else-if="phase.video" name="play" :size="26" color="#71717a" />
           </view>
         </view>
         <view v-else class="empty-copy">课程时长待补充</view>
@@ -119,7 +119,7 @@
         :class="{ started: !!activeRecord, pending: trainingPending }"
         @click="onTraining"
       >
-        <image class="icon" :src="activeRecord ? '/static/icons/pause-white.png' : '/static/icons/play-white.png'" />
+        <sport-icon :name="activeRecord ? 'pause' : 'play'" :size="30" color="#ffffff" />
         {{ trainingLabel }}
       </view>
     </view>
@@ -129,7 +129,7 @@
       <view class="video-panel" @click.stop>
         <view class="video-header">
           <text class="video-title">{{ playingName }}</text>
-          <text class="video-close" @click="closeLessonVideo">✕</text>
+          <view class="video-close" @click="closeLessonVideo"><sport-icon name="x" :size="32" color="#ffffff" /></view>
         </view>
         <video
           id="lesson-video"
@@ -164,6 +164,7 @@
 </template>
 
 <script setup>
+import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { store } from '@/uni_modules/uni-id-pages/common/store.js'
@@ -231,9 +232,16 @@ const session = useWorkoutSession({
       [String(idx)]: Number(data && data.lesson && data.lesson.calories) || 0
     }
   },
-  onOpenLesson: (phase, index) => onPlayLesson(phase, index)
-  // 报告弹窗统一由 onTraining 的 finishTraining 路径打开，
-  // 状态机不负责收尾（它没有 onFinished 这个钩子）。
+  onOpenLesson: (phase, index) => onPlayLesson(phase, index),
+  onFinished: (report) => {
+    reportData.value = {
+      duration: report.duration,
+      calories: report.calories,
+      doneLessons: report.doneLessons,
+      totalLessons: report.totalLessons
+    }
+    reportVisible.value = true
+  }
 })
 const onReportClose = () => {
   reportVisible.value = false
@@ -424,9 +432,8 @@ const onLessonEnded = async () => {
   const index = playingIndex.value
   if (index < 0 || !activeRecord.value?.id) return
   // 播完交给跟练状态机：记账（内部去重）、自动休息连播下一个、全部完成时开报告。
-  // allDone 是 handleEnded 的返回值，不是状态机暴露的合成值（改成 session.allDone 会直接抛错）。
-  const ended = await session.handleEnded(index)
-  if (ended?.allDone) return
+  await session.handleEnded(index)
+  if (session.allDone.value) return
   // 状态机未接管（未训练中或未触发）时退回原有兜底记账。
   if (lessonDone(index)) return
   try {
@@ -454,7 +461,7 @@ const toggleFavorite = async () => {
     uni.showToast({ title: favorite ? '已收藏' : '已取消收藏', icon: 'none' })
   } catch (e) {
     console.error('[sport-user] toggleFavorite failed', e)
-    uni.showToast({ title: e.errMsg || '收藏操作失败', icon: 'none' })
+    uni.showToast({ title: '收藏操作失败', icon: 'none' })
   } finally {
     favoritePending.value = false
   }
@@ -499,7 +506,7 @@ const onTraining = async () => {
       .finally(() => { aiLoading.value = false })
   } catch (e) {
     console.error('[sport-user] training failed', e)
-    uni.showToast({ title: e.errMsg || '训练记录保存失败', icon: 'none' })
+    uni.showToast({ title: '训练记录保存失败', icon: 'none' })
   } finally {
     trainingPending.value = false
   }
@@ -541,7 +548,6 @@ const goBack = () => {
   border-radius: var(--radius);
   background: rgba(37, 99, 235, 0.94);
   color: white;
-  box-shadow: 0 12rpx 32rpx rgba(37, 99, 235, 0.28);
 }
 .ai-review-label {
   flex-shrink: 0;
@@ -569,7 +575,7 @@ const goBack = () => {
 .detail-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(5, 17, 42, 0.35), rgba(5, 17, 42, 0.08) 35%, rgba(5, 17, 42, 0.85));
+  background: rgba(17, 19, 21, 0.56);
 }
 .detail-actions {
   position: absolute;
@@ -588,7 +594,6 @@ const goBack = () => {
   color: white;
   background: rgba(12, 27, 58, 0.35);
   border: 2rpx solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(20rpx);
 }
 .glass-action.favorite {
   background: var(--orange);
@@ -771,7 +776,6 @@ const goBack = () => {
   align-items: center;
   background: rgba(255, 255, 255, 0.96);
   border-top: 2rpx solid var(--line);
-  backdrop-filter: blur(32rpx);
 }
 .start-btn {
   flex: 1;
@@ -780,7 +784,6 @@ const goBack = () => {
 }
 .start-btn.started {
   background: var(--orange);
-  box-shadow: 0 16rpx 44rpx rgba(255, 122, 26, 0.28);
 }
 .start-btn.pending {
   opacity: 0.7;
@@ -866,4 +869,27 @@ const goBack = () => {
 }
 
 /* 全局 btn-primary 已在 App.vue 定义 */
+
+/* 跟练进行中原位暗色专注态（法则 1：暗色本身传达训练状态） */
+.page.focus-dark {
+  background: var(--dark-canvas);
+  color: var(--dark-ink);
+}
+.page.focus-dark .card,
+.page.focus-dark .content-sheet,
+.page.focus-dark .section-card {
+  background: var(--dark-surface);
+  border-color: var(--dark-line);
+  color: var(--dark-ink);
+}
+.page.focus-dark .title-lg,
+.page.focus-dark .title-md,
+.page.focus-dark .lesson-title {
+  color: var(--dark-ink);
+}
+.page.focus-dark .meta,
+.page.focus-dark .lesson-meta {
+  color: var(--dark-muted);
+}
+
 </style>

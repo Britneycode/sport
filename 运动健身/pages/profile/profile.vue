@@ -24,7 +24,7 @@
             </view>
           </view>
           <view class="icon-action profile-settings" @click="onSettings">
-            <image class="icon" src="/static/icons/settings-white.png" />
+            <sport-icon name="settings" :size="34" color="#ffffff" />
           </view>
         </view>
         <!-- 个人信息：身高 / 体重 / BMI（点击可快速编辑） -->
@@ -73,12 +73,12 @@
 
       <!-- 我的训练计划（点击进入独立训练计划页面） -->
       <view class="goal-card card" @click="openTrainingPlan">
-        <view class="goal-icon"><image class="icon" src="/static/icons/target-orange.png" /></view>
+        <view class="goal-icon"><sport-icon name="target" :size="34" color="#0f766e" /></view>
         <view class="goal-copy">
           <view class="goal-title-row">
             <view class="title-md">我的训练计划</view>
             <text v-if="summary.planSummary?.achievedCount" class="goal-badge">
-              ★ 已达成 {{ summary.planSummary.achievedCount }} 项
+              已达成 {{ summary.planSummary.achievedCount }} 项
             </text>
           </view>
           <view class="meta">{{ planSubtitle }}</view>
@@ -87,11 +87,11 @@
           </view>
           <view v-if="summary.achievements && summary.achievements.length" class="profile-badges">
             <text v-for="ach in summary.achievements.slice(0, 3)" :key="ach.id" class="profile-badge-chip">
-              ★ {{ ach.badgeTitle }}
+              {{ ach.badgeTitle }}
             </text>
           </view>
         </view>
-        <image class="icon" src="/static/icons/chevron-ink.png" />
+        <sport-icon name="chevron-right" :size="28" color="#52525b" />
       </view>
 
       <!-- 菜单列表 -->
@@ -102,16 +102,16 @@
           class="menu-row"
           @click="onMenuClick(item)"
         >
-          <view class="menu-icon"><image class="icon" :src="'/static/icons/' + item.icon + '-blue.png'" /></view>
+          <view class="menu-icon"><sport-icon :name="MENU_ICON_MAP[item.icon] || 'sliders'" :size="32" color="#0f766e" /></view>
           <text class="menu-label">{{ item.label }}</text>
           <text v-if="item.value" class="menu-value">{{ item.value }}</text>
-          <image class="icon" src="/static/icons/chevron-ink.png" />
+          <sport-icon name="chevron-right" :size="28" color="#52525b" />
         </view>
       </view>
 
       <!-- 退出登录 -->
       <view class="logout" @click="onLogout">
-        <image class="icon" src="/static/icons/logout-red.png" />
+        <sport-icon name="logout" :size="32" color="#dc2626" />
         退出登录
       </view>
 
@@ -140,7 +140,7 @@
               <view class="title-md">{{ course.title }}</view>
               <view class="meta">{{ course.duration ? course.duration + ' 分钟' : '课程时长待补充' }}{{ course.category ? ' · ' + course.category : '' }}</view>
             </view>
-            <image class="icon" src="/static/icons/chevron-ink.png" />
+            <sport-icon name="chevron-right" :size="28" color="#52525b" />
           </view>
           <view v-if="!favoriteCourses.length" class="panel-empty">还没有收藏课程，去课程库挑选喜欢的课程吧。</view>
         </view>
@@ -209,14 +209,21 @@
 </template>
 
 <script setup>
+import SportIcon from '@/components/sport-icon.vue'
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store, mutations } from '@/uni_modules/uni-id-pages/common/store.js'
 import { displayNameOf } from '@/common/display-name.js'
-import { clearStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
-import { usePageStats } from '@/common/use-page-stats.js'
+import { readStatsCache, writeStatsCache, clearStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
 
 const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
+const MENU_ICON_MAP = {
+  book: 'book',
+  calendar: 'target',
+  chart: 'activity',
+  bell: 'bell',
+  help: 'sliders'
+}
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
 
 const statusBarHeight = ref(20)
@@ -248,15 +255,7 @@ const createEmptySummary = () => ({
   achievements: []
 })
 // 先用上次的结果占位，避免切回页面时等级/统计先闪 0 再跳成真实数字
-// 统计走 usePageStats：首帧读缓存占位、onShow 节流拉取、成功写缓存
-const { stats: summary, loadStats: loadProfileState } = usePageStats('profile', createEmptySummary(), async () => {
-  const data = await userApi.getProfile()
-  return { stats: data }
-}, {
-  onError: (e) => {
-    uni.showToast({ title: e.errMsg || '个人数据加载失败', icon: 'none' })
-  }
-})
+const summary = ref({ ...createEmptySummary(), ...(readStatsCache('profile', store.userInfo?._id) || {}) })
 const favoriteCourses = computed(() => summary.value.favoriteCourses || [])
 const weeklyGoal = computed(() => summary.value.weeklyGoal)
 const completedWeeklyTrainings = computed(() => summary.value.completedWeeklyTrainings)
@@ -319,13 +318,30 @@ const formatCalories = (value) => {
   return String(number)
 }
 
+const loadProfileState = async () => {
+  userInfo.value = store.userInfo || {}
+  avatarUrl.value = userInfo.value.avatar_file?.url || FALLBACK_AVATAR
+  if (!isLoggedIn.value) {
+    summary.value = createEmptySummary()
+    return
+  }
+  try {
+    const data = await userApi.getProfile()
+    summary.value = { ...summary.value, ...data }
+    writeStatsCache('profile', store.userInfo._id, summary.value)
+  } catch (e) {
+    console.error('[sport-user] getProfile failed', e)
+    uni.showToast({ title: '个人数据加载失败', icon: 'none' })
+  }
+}
+
 const loadBodyMetrics = async () => {
   try {
     const { list } = await userApi.getBodyMetrics(10)
     bodyMetrics.value = list || []
   } catch (e) {
     console.error('[sport-user] getBodyMetrics failed', e)
-    uni.showToast({ title: e.errMsg || '身体数据加载失败', icon: 'none' })
+    uni.showToast({ title: '身体数据加载失败', icon: 'none' })
   }
 }
 
@@ -336,7 +352,7 @@ const loadMessages = async () => {
     summary.value = { ...summary.value, unreadCount }
   } catch (e) {
     console.error('[sport-user] getMessages failed', e)
-    uni.showToast({ title: e.errMsg || '消息加载失败', icon: 'none' })
+    uni.showToast({ title: '消息加载失败', icon: 'none' })
   }
 }
 
@@ -473,7 +489,7 @@ const saveBodyData = async () => {
     uni.showToast({ title: '身高与体重已保存', icon: 'none' })
   } catch (e) {
     console.error('[sport-user] saveBodyMetric failed', e)
-    uni.showToast({ title: e.errMsg || '身体数据保存失败', icon: 'none' })
+    uni.showToast({ title: '身体数据保存失败', icon: 'none' })
   }
 }
 
@@ -485,7 +501,7 @@ const readMessage = async (message) => {
     summary.value = { ...summary.value, unreadCount }
   } catch (e) {
     console.error('[sport-user] markMessageRead failed', e)
-    uni.showToast({ title: e.errMsg || '消息状态更新失败', icon: 'none' })
+    uni.showToast({ title: '消息状态更新失败', icon: 'none' })
   }
 }
 
@@ -496,7 +512,7 @@ const markAllRead = async () => {
     summary.value = { ...summary.value, unreadCount: 0 }
   } catch (e) {
     console.error('[sport-user] markAllMessagesRead failed', e)
-    uni.showToast({ title: e.errMsg || '消息状态更新失败', icon: 'none' })
+    uni.showToast({ title: '消息状态更新失败', icon: 'none' })
   }
 }
 
@@ -564,7 +580,7 @@ const onLogout = () => {
   padding: 24rpx 40rpx 108rpx;
   border-radius: 0;
   color: white;
-  background: linear-gradient(120deg, #12399a, var(--blue));
+  background: var(--accent);
 }
 .profile-top {
   display: flex;
@@ -638,7 +654,6 @@ const onLogout = () => {
   padding: 48rpx 24rpx;
   margin: -60rpx 0 40rpx;
   position: relative;
-  box-shadow: 0 16rpx 64rpx rgba(28, 53, 105, 0.12);
 }
 .profile-numbers view {
   flex: 1;
