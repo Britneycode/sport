@@ -15,13 +15,18 @@
           <image class="logo-image" :src="logo" mode="heightFix"></image>
           <text class="logo-text">{{ appName }}</text>
         </view>
-        <uni-icons @click="toggleSidebar" type="bars" class="menu-icon" size="30" color="#999"></uni-icons>
+        <uni-icons @click="toggleSidebar" type="bars" class="menu-icon" size="30" color="#52525b"></uni-icons>
       </view>
       <view class="navbar-middle">
         <text class="title-text">{{ navigationBarTitleText }}</text>
       </view>
       <view class="navbar-right pointer">
         <!-- #ifdef H5 -->
+        <view class="cmd-trigger navbar-right-item-gap" @click="openCommandPalette">
+          <text class="cmd-trigger-text">搜索或跳转...</text>
+          <text class="kbd-hint">⌘K</text>
+        </view>
+
         <view v-if="logs.length" @click="showErrorLogs" class="menu-item debug pointer navbar-right-item-gap">
           <svg class="svg-icon">
             <use xlink:href="#icon-bug"></use>
@@ -33,8 +38,8 @@
         <!-- 主题选择器 -->
         <view class="navbar-right-item-gap" style="position: relative" :class="{ 'popup-menu': themeMenuOpened }">
           <view class="theme-selector" @click="toggleThemeMenu">
-            <uni-icons type="color-filled" size="24" color="#999" />
-            <uni-icons class="arrowdown" type="arrowdown" color="#666" size="13"></uni-icons>
+            <uni-icons type="color-filled" size="22" color="#52525b" />
+            <uni-icons class="arrowdown" type="arrowdown" color="#71717a" size="13"></uni-icons>
           </view>
           <view class="uni-mask" @click="closeThemeMenu" />
           <view class="theme-menu" :class="{ show: themeMenuOpened }">
@@ -49,7 +54,7 @@
         <view class="navbar-right-item-gap" style="position: relative" :class="{ 'popup-menu': langMenuOpened }">
           <view class="lang-selector" @click="toggleLangMenu">
             <view class="admin-icons-lang" />
-            <uni-icons class="arrowdown" type="arrowdown" color="#666" size="13"></uni-icons>
+            <uni-icons class="arrowdown" type="arrowdown" color="#71717a" size="13"></uni-icons>
           </view>
           <view class="uni-mask" @click="closeLangMenu" />
           <view class="lang-menu" :class="{ show: langMenuOpened }">
@@ -66,7 +71,7 @@
             <view class="username ml-s"
               ><text>{{ userInfo.nickname || userInfo.username || userInfo.mobile || userInfo.email }}</text></view
             >
-            <uni-icons class="arrowdown" type="arrowdown" color="#666" size="13"></uni-icons>
+            <uni-icons class="arrowdown" type="arrowdown" color="#71717a" size="13"></uni-icons>
           </view>
           <view class="uni-mask" @click="togglePopupMenu" />
           <view class="navbar-menu">
@@ -90,8 +95,8 @@
         </scroll-view>
       </view>
     </uni-popup>
-    <!-- 冗余代码，临时处理 uni-datetime-picker 国际化不生效的问题 -->
     <!-- #ifdef H5 -->
+    <admin-command-palette ref="cmdPalette" />
     <uni-datetime-picker type="date" v-show="false"></uni-datetime-picker>
     <!-- #endif -->
   </view>
@@ -102,6 +107,7 @@
   import { useStore } from 'vuex';
   import { mutations as uniIdMutations, store as uniIdStore } from '@/uni_modules/uni-id-pages/common/store.js';
   import errorLog from '@/windows/components/error-log.vue';
+  import AdminCommandPalette from '@/components/admin-command-palette/admin-command-palette.vue';
   import config from '@/admin.config.js';
 
   const props = defineProps({
@@ -126,6 +132,7 @@
   const langIndex = ref(0);
   const errorLogsPopup = ref(null);
   const passwordPopup = ref(null);
+  const cmdPalette = ref(null);
   const appName = computed(() => store.state.app.appName);
   const routes = computed(() => store.state.app.routes);
   const theme = computed(() => store.state.app.theme);
@@ -136,6 +143,9 @@
     return index < 0 ? 0 : index;
   });
 
+  const openCommandPalette = () => {
+    cmdPalette.value && cmdPalette.value.show();
+  };
   const showErrorLogs = () => {
     popupMenuOpened.value = false;
     errorLogsPopup.value.open();
@@ -223,7 +233,7 @@
     height: 60px;
     width: 100%;
     box-sizing: border-box;
-    border-bottom: 1px solid darken($top-window-bg-color, 8%);
+    border-bottom: 1px solid #e4e4e7;
     background-color: $top-window-bg-color;
     color: $top-window-text-color;
   }
@@ -244,14 +254,39 @@
     align-items: center;
 
     .logo-image {
-      // logo宽高开发者可根据情况自行调节
       width: 30px;
       height: 30px;
     }
 
     .logo-text {
       margin-left: 8px;
+      color: #18181b;
+      font-weight: 600;
     }
+  }
+
+  .cmd-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 32px;
+    padding: 0 10px 0 12px;
+    background-color: #f7f8fa;
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 140ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+
+    &:hover {
+      border-color: #0f766e;
+      background-color: #ffffff;
+    }
+  }
+
+  .cmd-trigger-text {
+    font-size: 13px;
+    color: #71717a;
   }
 
   .menu-icon {
@@ -269,20 +304,22 @@
   }
 
   .navbar-right-item-gap {
-    margin-right: 30px;
+    margin-right: 20px;
   }
 
   .navbar-left {
     display: flex;
   }
 
-  // 在平板以下，保持navbar-middle
   @media screen and (max-width: 767px) {
     .navbar-left {
       flex: 1;
       /* #ifdef MP */
       margin-right: 97px;
       /* #endif */
+    }
+    .cmd-trigger {
+      display: none;
     }
   }
 
@@ -301,11 +338,14 @@
 
   .username {
     max-width: 150px;
+    color: #18181b;
   }
 
   .title-text {
     font-size: 14px;
     line-height: 30px;
+    color: #18181b;
+    font-weight: 600;
   }
 
   .navbar-menu {
@@ -314,8 +354,8 @@
 
   .menu-item {
     padding: 8px;
-    font-size: 16px;
-    color: #555;
+    font-size: 14px;
+    color: #52525b;
     line-height: 1;
   }
 
@@ -364,8 +404,7 @@
     border-width: 6px;
     margin-right: 3px;
     border-top-width: 0;
-    border-bottom-color: #ebeef5;
-    filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.1));
+    border-bottom-color: #e4e4e7;
   }
 
   .popup-menu__arrow::after {
@@ -385,12 +424,11 @@
 
   /* 大屏时，隐藏的内容 */
   .menu-icon,
-	.navbar-middle,
-	// .navbar-user,
-	.popup-menu__arrow,
-	.navbar-right .uni-mask,
-	.theme-menu,
-	.lang-menu {
+  .navbar-middle,
+  .popup-menu__arrow,
+  .navbar-right .uni-mask,
+  .theme-menu,
+  .lang-menu {
     display: none;
   }
 
@@ -406,7 +444,6 @@
   }
 
   /* 小屏时，隐藏的内容 */
-  // .navbar-mini .navbar-menu .username
   .navbar-mini .logo,
   .navbar-mini .debug,
   .navbar-menu {
@@ -414,26 +451,19 @@
   }
 
   .navbar-menu {
-    width: 100px;
+    width: 112px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     position: absolute;
     right: 0;
-    /* #ifdef MP */
-    // right: 97px;
-    /* #endif */
-    top: 27px;
-    /* #ifndef H5 */
-    // top: 85pxs: ;
-    /* #endif */
+    top: 32px;
     background-color: #fff;
     z-index: 999;
-    padding: 10px 0;
-    background-color: #fff;
-    border: 1px solid #ebeef5;
-    border-radius: 4px;
-    box-shadow: 0 6px 12px 0 rgba(0, 0, 0, 0.5);
+    padding: 8px 0;
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(24, 24, 27, 0.1);
   }
 
   /* 小屏时，弹出下拉菜单 */
@@ -446,12 +476,10 @@
     display: block;
   }
 
-  /* 主题和语言菜单的遮罩层显示 */
   .popup-menu .uni-mask {
     display: block;
   }
 
-  /* 主题和语言菜单在小屏时显示 */
   .theme-menu.show,
   .lang-menu.show {
     display: flex;
@@ -463,7 +491,7 @@
   }
 
   .hover-highlight:hover {
-    color: $menu-text-color-actived;
+    color: #0f766e;
   }
 
   .svg-icon {
@@ -494,18 +522,17 @@
     font-size: 20px;
   }
 
-  // 主题和语言选择器样式
   .theme-selector,
   .lang-selector {
     display: flex;
     align-items: center;
     cursor: pointer;
     padding: 5px;
-    border-radius: 4px;
-    transition: background-color 0.2s;
+    border-radius: 6px;
+    transition: background-color 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
     &:hover {
-      background-color: rgba(0, 0, 0, 0.05);
+      background-color: #f1f3f5;
     }
 
     .arrowdown {
@@ -516,35 +543,36 @@
 
   .theme-menu,
   .lang-menu {
-    width: 100px;
+    width: 112px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
     position: absolute;
     right: 0;
-    top: 27px;
+    top: 32px;
     background-color: #fff;
     z-index: 999;
-    padding: 10px 0;
-    border: 1px solid #ebeef5;
-    border-radius: 4px;
-    box-shadow: 0 6px 12px 0 rgba(0, 0, 0, 0.5);
+    padding: 8px 0;
+    border: 1px solid #e4e4e7;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(24, 24, 27, 0.1);
     display: none;
 
     .menu-item {
       padding: 8px;
-      font-size: 16px;
-      color: #555;
+      font-size: 14px;
+      color: #52525b;
       line-height: 1;
       cursor: pointer;
-      transition: background-color 0.2s;
+      transition: color 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
 
       &.active {
-        color: #1890ff;
+        color: #0f766e;
+        font-weight: 600;
       }
 
       &:hover {
-        color: #1890ff;
+        color: #0f766e;
       }
     }
 
@@ -555,8 +583,7 @@
       border-width: 6px;
       margin-right: 3px;
       border-top-width: 0;
-      border-bottom-color: #ebeef5;
-      filter: drop-shadow(0 6px 12px rgba(0, 0, 0, 0.1));
+      border-bottom-color: #e4e4e7;
     }
 
     .popup-menu__arrow::after {

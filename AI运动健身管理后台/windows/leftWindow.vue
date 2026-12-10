@@ -9,7 +9,7 @@
       :field="field"
       where="enable==true"
       orderby="sort asc"
-      active-text-color="#409eff"
+      active-text-color="#0f766e"
       @select="select"
     >
     </uni-data-menu>
@@ -51,7 +51,7 @@
       fail: () => {
         uni.showModal({
           title: '提示',
-          content: '页面 ' + url + ' 跳转失败',
+          content: '页面跳转失败，请重试',
           showCancel: false,
         });
       },
@@ -89,18 +89,16 @@
 <style lang="scss">
   .sidebar {
     position: fixed;
-    // top: var(--top-window-height); // useless
     width: 240px;
     height: calc(100vh - (var(--top-window-height)));
     box-sizing: border-box;
-    border-right: 1px solid darken($left-window-bg-color, 8%);
+    border-right: 1px solid #e4e4e7;
     background-color: $left-window-bg-color;
     padding-bottom: 10px;
   }
   /* #ifdef H5 */
   .sidebar ::-webkit-scrollbar {
     display: none;
-    // scrollbar-width: thin;
   }
   /* #endif */
 
