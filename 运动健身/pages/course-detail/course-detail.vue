@@ -898,5 +898,7 @@ const goBack = () => {
   background: var(--dark-surface);
   border-top-color: var(--dark-line);
 }
+.page.focus-dark .training-progress { color: var(--dark-muted); }
+.page.focus-dark .training-burn { color: var(--dark-accent); }
 
 </style>
