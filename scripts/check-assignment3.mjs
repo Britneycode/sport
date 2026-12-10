@@ -150,7 +150,7 @@ await check('records.vue 具备三列统计、日历徽标、查看全部与首�
   const vue = readFileSync(RECORDS_VUE, 'utf8');
   assert(vue.includes('stats-three') && vue.includes('连续打卡'), '缺少三列统计与连续打卡');
   assert(vue.includes('查看全部') && vue.includes('toggleShowAll'), '缺少查看全部交互');
-  assert(vue.includes('readStatsCache(\'records\', store.userInfo?._id)'), '缺少 records 首帧缓存');
+  assert(/usePageStats\(['"]records['"]/.test(vue), '缺少 records 首帧缓存（usePageStats）');
   assert(vue.includes('checkin-bar') && vue.includes('完成今日打卡'), '缺少底部固定打卡栏');
   assert(!vue.includes('.date-cell.today.check-mark'), '旧版错误 CSS 选择器残留');
   checkVueScriptSyntax(RECORDS_VUE);
@@ -162,7 +162,7 @@ await check('home.vue 具备今日训练计划进度条、教练徽章、交互�
   assert(vue.includes('本周计划') && vue.includes('planProgress'), '缺少本周计划进度条');
   assert(vue.includes('ActiveSessionBar'), '缺少进行中训练悬浮恢复条');
   assert(vue.includes('onSelectBar') && vue.includes('activeBarCaption'), '缺少活跃柱状图点击交互');
-  assert(vue.includes('readStatsCache(\'home\', store.userInfo?._id)'), '缺少 home 首帧缓存');
+  assert(/usePageStats\(['"]home['"]/.test(vue), '缺少 home 首帧缓存（usePageStats）');
   checkVueScriptSyntax(HOME_VUE);
 });
 

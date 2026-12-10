@@ -213,7 +213,8 @@ import { ref, computed, onMounted, nextTick } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { store, mutations } from '@/uni_modules/uni-id-pages/common/store.js'
 import { displayNameOf } from '@/common/display-name.js'
-import { readStatsCache, writeStatsCache, clearStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
+import { clearStatsCache, throttledFetch, resetThrottle } from '@/common/stats-cache.js'
+import { usePageStats } from '@/common/use-page-stats.js'
 
 const FALLBACK_AVATAR = '/static/images/avatar-placeholder.png'
 const userApi = uniCloud.importObject('sport-user', { customUI: true })
@@ -247,7 +248,15 @@ const createEmptySummary = () => ({
   achievements: []
 })
 // 先用上次的结果占位，避免切回页面时等级/统计先闪 0 再跳成真实数字
-const summary = ref({ ...createEmptySummary(), ...(readStatsCache('profile', store.userInfo?._id) || {}) })
+// 统计走 usePageStats：首帧读缓存占位、onShow 节流拉取、成功写缓存
+const { stats: summary, loadStats: loadProfileState } = usePageStats('profile', createEmptySummary(), async () => {
+  const data = await userApi.getProfile()
+  return { stats: data }
+}, {
+  onError: (e) => {
+    uni.showToast({ title: e.errMsg || '个人数据加载失败', icon: 'none' })
+  }
+})
 const favoriteCourses = computed(() => summary.value.favoriteCourses || [])
 const weeklyGoal = computed(() => summary.value.weeklyGoal)
 const completedWeeklyTrainings = computed(() => summary.value.completedWeeklyTrainings)
@@ -308,23 +317,6 @@ const formatCalories = (value) => {
     return `${compact}k`
   }
   return String(number)
-}
-
-const loadProfileState = async () => {
-  userInfo.value = store.userInfo || {}
-  avatarUrl.value = userInfo.value.avatar_file?.url || FALLBACK_AVATAR
-  if (!isLoggedIn.value) {
-    summary.value = createEmptySummary()
-    return
-  }
-  try {
-    const data = await userApi.getProfile()
-    summary.value = { ...summary.value, ...data }
-    writeStatsCache('profile', store.userInfo._id, summary.value)
-  } catch (e) {
-    console.error('[sport-user] getProfile failed', e)
-    uni.showToast({ title: e.errMsg || '个人数据加载失败', icon: 'none' })
-  }
 }
 
 const loadBodyMetrics = async () => {
