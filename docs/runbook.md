@@ -27,6 +27,8 @@ node scripts/check-all.mjs
 | `node scripts/check-cloud-object.mjs` | `sport-course` 云对象行为（getDetail 返回值、查不到返回 null、非法 id 不查库、字段白名单、getList 排序与 limit） |
 | `node scripts/check-display-name.mjs` | 个人中心显示名判断（昵称为空 ≠ 未登录）+ profile 页确实接线的断言 |
 | `node scripts/check-vue.mjs` | 业务 `.vue` 的每个 `<script>` 块语法（`node --check`） |
+| `node scripts/check-onshow-throttle.mjs` | onShow 必须走 `throttledFetch`（防止切 tab 反复打 FC） |
+| `node scripts/new-page-checklist.mjs <页面路径>` | 新增页面后跑一遍：pages.json 注册 / 登录拦截 / 云对象方法 / onShow 节流 / schema 引用，一次核对完 |
 
 改完 schema 后如果 `check-schema-sync` 报两端不一致，跑 `node scripts/sync-schema-permission.mjs` 对齐
 （它会从 git HEAD 恢复完整字段集，并把两端权限统一成 admin 可写）。
